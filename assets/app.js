@@ -564,7 +564,13 @@
           </p>` : ''}
         </section>`;
     } else {
-      rosterHtml = `<section>${title('users', 'Effectif')}<p class="empty small">Effectif en cours de mise à jour, il apparaîtra d'ici quelques heures.</p></section>`;
+      // Pas d'effectif sur la fiche Liquipedia (petites équipes) : composition d'une compétition
+      // très récente si elle existe, clairement datée ; sinon un message simple.
+      const recentComp = withRoster && withRoster.t.start_date && (Date.now() - Date.parse(withRoster.t.start_date)) < 60 * 864e5 ? withRoster : null;
+      rosterHtml = recentComp
+        ? `<section>${title('users', 'Effectif', ` <span class="muted small">(lors de ${esc(recentComp.t.short_name || recentComp.t.name)}, ${fmtDate(recentComp.t.start_date)})</span>`)}
+            <ul class="player-cards">${recentComp.players.filter((pl) => !pl.sub).map((pl) => `<li><a href="#/joueur/${q(pl.key)}"><span class="pc-flag"></span><strong>${esc(pl.id)}</strong><span class="pc-sub"></span></a></li>`).join('')}</ul></section>`
+        : `<section>${title('users', 'Effectif')}<p class="empty small">${team?.roster_at ? 'Effectif non renseigné.' : 'Effectif bientôt disponible.'}</p></section>`;
     }
 
     view.innerHTML = `
