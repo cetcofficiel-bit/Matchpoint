@@ -13,6 +13,7 @@ import { keyOf } from './wikitext.mjs';
 import { fetchYear, markParse } from './palmares.mjs';
 import { fetchRosters } from './rosters.mjs';
 import { fetchDetails } from './details.mjs';
+import { fetchTournamentMatches } from './backfill.mjs';
 
 const MP_SYNC_TOKEN = process.env.MP_SYNC_TOKEN;
 const PANDASCORE_TOKEN = process.env.PANDASCORE_TOKEN;
@@ -85,7 +86,7 @@ const withLogos = enrich(matches, extras);
 // Compétitions officielles Riot, compétitions de niveau S/A, ou match d'une grosse équipe.
 const now = Date.now();
 const [tState, bigTeams] = await Promise.all([
-  selectAll('mp_tournaments?select=page,name,fetched_at,end_date,start_date,tier,tier_label,region'),
+  selectAll('mp_tournaments?select=page,name,fetched_at,end_date,start_date,tier,tier_label,region,matches_at'),
   selectAll('mp_big_teams?select=team_key'),
 ]);
 const tFetched = new Map(tState.map((t) => [t.page, t]));
@@ -100,7 +101,7 @@ function resolveTournament(page) {
   }
   return null;
 }
-for (const m of matches) {
+function classify(m) {
   const t = resolveTournament(m.tournament_page);
   m.comp_name = t?.name || m.league_name || null;
   m.comp_page = t?.page || m.tournament_page || null;
@@ -112,6 +113,7 @@ for (const m of matches) {
   const amateurQualifier = /(open|closed) qualifier/i.test(label) && !(t?.tier && t.tier <= 2);
   m.featured = !!((t?.tier && t.tier <= 2) || (official && !amateurQualifier) || big.has(m.team1_key) || big.has(m.team2_key));
 }
+matches.forEach(classify);
 
 const stats = {
   source: 'liquipedia',
@@ -129,6 +131,31 @@ if (!FULL) {
   console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed}, importants ${stats.featured})`);
   process.exit(0);
 }
+
+// ---------- 1 ter. Historique complet des compétitions importantes ----------
+// Chaque compétition officielle (ou de niveau S/A) des 13 derniers mois est lue en entier une fois,
+// relue chaque jour tant qu'elle n'est pas finie, puis une dernière fois 2 jours après la fin.
+const important = (t) => t.tier && (t.tier <= 2 || (t.tier === 3 && OFFICIAL.test(t.name || '') && !/(open|closed) qualifier/i.test(t.name || '')));
+const since = process.env.LP_BACKFILL_SINCE || new Date(now - 400 * DAY).toISOString().slice(0, 10);
+const todayIso = new Date(now).toISOString().slice(0, 10);
+const backfillQueue = tState
+  .filter((t) => t.start_date && t.start_date >= since && t.start_date <= todayIso && important(t))
+  .filter((t) => {
+    if (!t.matches_at) return true;
+    const at = Date.parse(t.matches_at);
+    return t.end_date && at < Date.parse(t.end_date) + 2 * DAY && now - at > DAY;
+  })
+  .sort((a, b) => a.tier - b.tier || (b.end_date || '').localeCompare(a.end_date || ''));
+const backfill = await fetchTournamentMatches(backfillQueue.map((t) => t.page), Number(process.env.LP_BACKFILL_PARSES || 4));
+const tickerIds = new Set(matches.map((m) => m.id));
+const extra = [];
+for (const r of backfill.rows) {
+  if (tickerIds.has(r.id)) continue;
+  tickerIds.add(r.id);
+  classify(r);
+  extra.push(r);
+}
+stats.historique_complet = { lus: extra.length, competitions: backfill.done.length, en_attente: backfillQueue.length - backfill.done.length };
 
 // ---------- 2. Fiches : que faut-il (re)lire ? ----------
 const [teamState, playerState, partState] = await Promise.all([
@@ -182,7 +209,7 @@ if (discover) {
 
 // Équipes : celles des matchs et des compétitions, relues tous les 3 jours.
 const teamPages = new Map(); // key → titre de page
-for (const m of matches) {
+for (const m of [...matches, ...extra]) {
   if (m.team1_key && m.team1_page) teamPages.set(m.team1_key, m.team1_page);
   if (m.team2_key && m.team2_page) teamPages.set(m.team2_key, m.team2_page);
 }
@@ -305,6 +332,13 @@ stats.fiches = {
   en_attente: { competitions: Math.max(0, tournamentQueue.length - out.tournaments.length), equipes: Math.max(0, teamQueue.length - out.teams.length), joueurs: Math.max(0, playerQueue.length - out.players.length) },
   erreurs: errors,
 };
+
+// Historique complet : envoyé par paquets, sans toucher aux matchs à venir.
+for (let i = 0; i < extra.length; i += 400) {
+  await rpc('mp_ingest', { p_matches: extra.slice(i, i + 400), p_stats: { mode: 'historique' }, p_prune_prefix: null });
+}
+if (backfill.done.length) await rpc('mp_mark_tournaments', { p_pages: backfill.done });
+console.log(`✔ Historique complet : ${extra.length} matchs, ${backfill.done.length} compétitions lues, ${stats.historique_complet.en_attente} en attente`);
 
 const total = await rpc('mp_ingest', {
   p_matches: matches,

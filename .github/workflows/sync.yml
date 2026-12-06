@@ -14,7 +14,13 @@ on:
         default: '60'
       rosters:
         description: "Lots de 20 effectifs à lire pour ce passage"
-        default: '8'
+        default: '6'
+      history:
+        description: "Lots de 6 compétitions à relire en entier (historique)"
+        default: '4'
+      details:
+        description: "Lots de 4 matchs dont on lit maps et stats"
+        default: '4'
 
 concurrency:
   group: sync
@@ -23,7 +29,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,5 +42,7 @@ jobs:
           PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
           LP_DISCOVER: ${{ inputs.discover || '0' }}
           LP_BUDGET: ${{ inputs.budget || '60' }}
-          LP_ROSTER_PARSES: ${{ inputs.rosters || '' }}
+          LP_ROSTER_PARSES: ${{ inputs.rosters || '6' }}
+          LP_BACKFILL_PARSES: ${{ inputs.history || '4' }}
+          LP_DETAIL_PARSES: ${{ inputs.details || '4' }}
           LP_MODE: ${{ github.event.schedule == '2,32,47 * * * *' && 'matches' || 'full' }}
