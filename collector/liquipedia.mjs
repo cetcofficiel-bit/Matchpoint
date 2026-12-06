@@ -14,8 +14,11 @@ const WIKITEXT = [
   '<div id="mp-upcoming">{{#invoke:Lua|invoke|module=MatchTicker/Custom|fn=mainPage|type=upcoming|limit=400|showAllTbdMatches=true}}</div>',
   '<div id="mp-recent">{{#invoke:Lua|invoke|module=MatchTicker/Custom|fn=mainPage|type=recent|limit=250}}</div>',
 ].join('\n');
+// Passage complet : en plus, les 400 derniers matchs des tournois de niveau S, A et B
+// (historique du haut niveau, pour les classements, brackets et bilans).
+const HISTORY = '<div id="mp-history">{{#invoke:Lua|invoke|module=MatchTicker/Custom|fn=mainPage|type=recent|tiers=1,2,3|limit=400}}</div>';
 
-export async function fetchLiquipediaHtml() {
+export async function fetchLiquipediaHtml({ history = false } = {}) {
   const body = new URLSearchParams({
     action: 'parse',
     format: 'json',
@@ -24,7 +27,7 @@ export async function fetchLiquipediaHtml() {
     contentmodel: 'wikitext',
     disablelimitreport: '1',
     title: 'Liquipedia:Matches',
-    text: WIKITEXT,
+    text: history ? `${WIKITEXT}\n${HISTORY}` : WIKITEXT,
   });
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = await fetch(API, {

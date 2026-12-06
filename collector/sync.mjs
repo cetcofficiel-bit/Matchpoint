@@ -12,6 +12,7 @@ import { fetchPages, categoryMembers, parseTournament, parseTeam, parsePlayer, r
 import { keyOf } from './wikitext.mjs';
 import { fetchYear, markParse } from './palmares.mjs';
 import { fetchRosters } from './rosters.mjs';
+import { fetchDetails } from './details.mjs';
 
 const MP_SYNC_TOKEN = process.env.MP_SYNC_TOKEN;
 const PANDASCORE_TOKEN = process.env.PANDASCORE_TOKEN;
@@ -48,9 +49,10 @@ async function selectAll(path) {
 }
 
 // ---------- 1. Matchs ----------
+const FULL = process.env.LP_MODE !== 'matches';
 let html;
 try {
-  html = await fetchLiquipediaHtml();
+  html = await fetchLiquipediaHtml({ history: FULL });
 } catch (e) {
   if (/429/.test(e.message)) {
     // Liquipedia demande de ralentir : on saute ce passage sans erreur, le suivant reprendra.
@@ -60,43 +62,77 @@ try {
   fail(e.message);
 }
 markParse();
-const recentAt = html.indexOf('id="mp-recent"');
-const upcomingRows = parseCards(recentAt > 0 ? html.slice(0, recentAt) : html);
-const recentRows = recentAt > 0 ? parseCards(html.slice(recentAt)) : [];
+const cut = (from, to) => {
+  const i = from ? html.indexOf(`id="${from}"`) : 0;
+  if (i < 0) return '';
+  const j = to ? html.indexOf(`id="${to}"`, i) : -1;
+  return html.slice(i, j > 0 ? j : undefined);
+};
+const upcomingRows = parseCards(cut(null, 'mp-recent'));
+const recentRows = parseCards(cut('mp-recent', 'mp-history'));
+const historyRows = FULL ? parseCards(cut('mp-history', null)) : [];
 if (upcomingRows.length === 0 && recentRows.length === 0) {
   fail(`Aucun match lu dans la réponse de Liquipedia (${html.length} caractères). La mise en page a peut-être changé.`);
 }
 const byId = new Map();
-for (const r of [...recentRows, ...upcomingRows]) byId.set(r.id, r);
+for (const r of [...historyRows, ...recentRows, ...upcomingRows]) byId.set(r.id, r);
 const matches = [...byId.values()];
 
 const extras = await loadPandascoreExtras(PANDASCORE_TOKEN);
 const withLogos = enrich(matches, extras);
+
+// ---------- 1 bis. Matchs « importants » ----------
+// Compétitions officielles Riot, compétitions de niveau S/A, ou match d'une grosse équipe.
+const now = Date.now();
+const [tState, bigTeams] = await Promise.all([
+  selectAll('mp_tournaments?select=page,name,fetched_at,end_date,start_date,tier,tier_label,region'),
+  selectAll('mp_big_teams?select=team_key'),
+]);
+const tFetched = new Map(tState.map((t) => [t.page, t]));
+const big = new Set(bigTeams.map((b) => b.team_key));
+const OFFICIAL = /\b(VCT|Champions Tour|VALORANT Champions|VALORANT Masters|Masters|Challengers|Game Changers|Ascension|Red Bull Home Ground|Esports World Cup)\b/i;
+function resolveTournament(page) {
+  if (!page) return null;
+  const parts = page.split('/');
+  for (let i = parts.length; i >= 1; i--) {
+    const t = tFetched.get(parts.slice(0, i).join('/'));
+    if (t && t.tier) return t;
+  }
+  return null;
+}
+for (const m of matches) {
+  const t = resolveTournament(m.tournament_page);
+  m.comp_name = t?.name || m.league_name || null;
+  m.comp_page = t?.page || m.tournament_page || null;
+  m.tier = t?.tier_label || null;
+  m.region = t?.region || null;
+  const official = OFFICIAL.test(`${t?.name || ''} ${m.league_name || ''} ${m.tournament_page || ''}`);
+  m.featured = !!(official || (t?.tier && t.tier <= 2) || big.has(m.team1_key) || big.has(m.team2_key));
+}
 
 const stats = {
   source: 'liquipedia',
   live: matches.filter((r) => r.status === 'live').length,
   upcoming: matches.filter((r) => r.status === 'upcoming').length,
   completed: matches.filter((r) => r.status === 'completed').length,
+  featured: matches.filter((r) => r.featured).length,
+  historique: historyRows.length,
   with_logos: withLogos,
 };
 
 // Mode léger (toutes les 15 min) : seulement les matchs.
-if (process.env.LP_MODE === 'matches') {
+if (!FULL) {
   const total = await rpc('mp_ingest', { p_matches: matches, p_stats: { ...stats, mode: 'matchs' }, p_prune_prefix: upcomingRows.length > 0 ? 'lp:' : null });
-  console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed})`);
+  console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed}, importants ${stats.featured})`);
   process.exit(0);
 }
 
 // ---------- 2. Fiches : que faut-il (re)lire ? ----------
-const now = Date.now();
-const [tState, teamState, playerState, partState] = await Promise.all([
-  selectAll('mp_tournaments?select=page,fetched_at,end_date,start_date,tier'),
+const [teamState, playerState, partState] = await Promise.all([
   selectAll('mp_teams?select=key,page,fetched_at,roster_at,roster'),
   selectAll('mp_players?select=key,fetched_at'),
   selectAll('mp_participations?select=team_key,team_page,players,tournament_page'),
 ]);
-const tFetched = new Map(tState.map((t) => [t.page, t]));
 const teamFetched = new Map(teamState.map((t) => [t.key, Date.parse(t.fetched_at)]));
 const playerFetched = new Map(playerState.map((p) => [p.key, Date.parse(p.fetched_at)]));
 
@@ -272,5 +308,23 @@ const total = await rpc('mp_ingest', {
   p_stats: stats,
   p_prune_prefix: upcomingRows.length > 0 ? 'lp:' : null,
 });
-console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed})`);
+console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed}, importants ${stats.featured}, historique ${stats.historique})`);
 console.log(`✔ Fiches : ${JSON.stringify(stats.fiches)}`);
+
+// ---------- 5. Détails des matchs importants terminés : maps, veto, VOD, stats joueurs ----------
+const DETAIL_PARSES = Number(process.env.LP_DETAIL_PARSES || 4);
+try {
+  const since = new Date(Date.now() - 120 * DAY).toISOString();
+  const cands = await selectAll(`mp_matches?select=id,team1,team2,team1_key,team2_key,starts_at,tier,d:mp_match_details(fetched_at)&featured=eq.true&status=eq.completed&has_details=eq.false&winner=not.is.null&starts_at=gte.${since}&order=starts_at.desc`);
+  const todo = cands
+    .filter((m) => /_/.test(m.id) && (!m.d || now - Date.parse(m.d.fetched_at) > 2 * DAY))
+    .sort((a, b) => (a.tier || 'Z').localeCompare(b.tier || 'Z') || b.starts_at.localeCompare(a.starts_at))
+    .slice(0, DETAIL_PARSES * 4);
+  if (todo.length) {
+    const { details, stats: pstats } = await fetchDetails(todo);
+    await rpc('mp_ingest_details', { p_details: details, p_stats: pstats });
+    console.log(`✔ Détails : ${details.filter((d) => d.maps.length).length}/${todo.length} matchs avec maps, ${pstats.length} lignes de stats (reste ${cands.length - todo.length})`);
+  }
+} catch (e) {
+  console.warn(`Détails de match illisibles : ${e.message}`);
+}
