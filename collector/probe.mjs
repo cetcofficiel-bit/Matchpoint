@@ -16,6 +16,7 @@ for (const p of json.query?.pages || []) {
   const counts = {};
   for (const t of tpls) counts[t.name] = (counts[t.name] || 0) + 1;
   console.log('Modèles :', Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => `${k}=${v}`).join(' '));
+  if (p.title.startsWith('Match:')) console.log('BRUT :', wt.slice(0, 2500).replace(/\n/g, ' ⏎ '));
   const ms = tpls.filter((t) => t.name === 'match');
   for (const m of ms.slice(0, 2)) console.log('MATCH brut :', wt.slice(m.start, Math.min(m.end, m.start + 900)).replace(/\n/g, ' ⏎ '));
   const match = ms.find((t) => Object.keys(t.params).length > 2);
