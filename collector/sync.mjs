@@ -10,10 +10,11 @@ import { fetchLiquipediaHtml, parseCards } from './liquipedia.mjs';
 import { loadPandascoreExtras, enrich, normName } from './pandascore.mjs';
 import { fetchPages, categoryMembers, parseTournament, parseTeam, parsePlayer, requestsMade } from './entities.mjs';
 import { keyOf } from './wikitext.mjs';
+import { fetchYear, markParse } from './palmares.mjs';
 
 const MP_SYNC_TOKEN = process.env.MP_SYNC_TOKEN;
 const PANDASCORE_TOKEN = process.env.PANDASCORE_TOKEN;
-const BUDGET = Number(process.env.LP_BUDGET || 30); // requêtes « query » Liquipedia par passage (≈ 1 min)
+const BUDGET = Number(process.env.LP_BUDGET || 60); // requêtes « query » Liquipedia par passage (≈ 2 min)
 const HOUR = 3600e3, DAY = 24 * HOUR;
 
 function fail(msg) {
@@ -52,6 +53,7 @@ try {
 } catch (e) {
   fail(e.message);
 }
+markParse();
 const recentAt = html.indexOf('id="mp-recent"');
 const upcomingRows = parseCards(recentAt > 0 ? html.slice(0, recentAt) : html);
 const recentRows = recentAt > 0 ? parseCards(html.slice(recentAt)) : [];
@@ -76,7 +78,7 @@ const stats = {
 // ---------- 2. Fiches : que faut-il (re)lire ? ----------
 const now = Date.now();
 const [tState, teamState, playerState, partState] = await Promise.all([
-  selectAll('mp_tournaments?select=page,fetched_at,end_date,start_date'),
+  selectAll('mp_tournaments?select=page,fetched_at,end_date,start_date,tier'),
   selectAll('mp_teams?select=key,fetched_at'),
   selectAll('mp_players?select=key,fetched_at'),
   selectAll('mp_participations?select=team_key,team_page,players,tournament_page'),
@@ -93,8 +95,25 @@ for (const page of tickerTournaments) {
   const s = tFetched.get(page);
   if (!s || now - Date.parse(s.fetched_at) > 6 * HOUR) tournamentQueue.push(page);
 }
-// Historique (palmarès) : compétitions S, A et B, découvertes une fois par jour.
-if (new Date().getUTCHours() === 4 || tState.length < 100 || process.env.LP_DISCOVER === '1') {
+// Palmarès : vainqueurs et finalistes (Tier S/A/B). L'année en cours à chaque passage,
+// tout l'historique une fois par jour.
+const discover = new Date().getUTCHours() === 4 || tState.length < 100 || process.env.LP_DISCOVER === '1';
+const placements = [];
+const thisYear = new Date().getUTCFullYear();
+const years = discover ? Array.from({ length: thisYear - 2019 }, (_, i) => thisYear - i) : [thisYear];
+for (const y of years) {
+  try {
+    placements.push(...(await fetchYear(y)));
+  } catch (e) {
+    console.warn(`Palmarès ${y} illisible : ${e.message}`);
+  }
+}
+for (const pl of placements) {
+  if (!tFetched.has(pl.tournament_page) && !tournamentQueue.includes(pl.tournament_page)) tournamentQueue.unshift(pl.tournament_page);
+}
+
+// Historique : compétitions S, A et B, découvertes une fois par jour.
+if (discover) {
   for (const cat of ['S-Tier Tournaments', 'A-Tier Tournaments', 'B-Tier Tournaments']) {
     try {
       const pages = await categoryMembers(cat, 4000);
@@ -115,16 +134,27 @@ for (const m of matches) {
   if (m.team1_key && m.team1_page) teamPages.set(m.team1_key, m.team1_page);
   if (m.team2_key && m.team2_page) teamPages.set(m.team2_key, m.team2_page);
 }
-for (const p of partState) if (p.team_key && p.team_page && !teamPages.has(p.team_key)) teamPages.set(p.team_key, p.team_page);
+for (const p of [...placements, ...partState]) if (p.team_key && p.team_page && !teamPages.has(p.team_key)) teamPages.set(p.team_key, p.team_page);
+// Priorité : dernière participation à une compétition de Tier S/A/B (la plus récente d'abord).
+const recency = new Map();
+const playerRecency = new Map();
+for (const p of partState) {
+  const t = tFetched.get(p.tournament_page);
+  if (!t?.start_date) continue;
+  const score = (t.tier && t.tier <= 3 ? '1' : '0') + t.start_date;
+  if ((recency.get(p.team_key) || '') < score) recency.set(p.team_key, score);
+  for (const pl of p.players || []) if ((playerRecency.get(pl.key) || '') < score) playerRecency.set(pl.key, score);
+}
 const teamQueue = [...teamPages].filter(([k]) => !teamFetched.has(k) || now - teamFetched.get(k) > 3 * DAY);
-// les équipes des matchs à venir d'abord
+// les équipes des matchs à venir d'abord, puis les plus actives au haut niveau
 const soon = new Set(matches.filter((m) => m.status !== 'completed').flatMap((m) => [m.team1_key, m.team2_key]));
-teamQueue.sort((a, b) => soon.has(b[0]) - soon.has(a[0]));
+teamQueue.sort((a, b) => soon.has(b[0]) - soon.has(a[0]) || (recency.get(b[0]) || '').localeCompare(recency.get(a[0]) || ''));
 
 // Joueurs : ceux des effectifs connus, relus tous les 7 jours.
 const playerPages = new Map();
 for (const p of partState) for (const pl of p.players || []) if (pl.key && pl.page) playerPages.set(pl.key, pl.page);
 const playerQueue = [...playerPages].filter(([k]) => !playerFetched.has(k) || now - playerFetched.get(k) > 7 * DAY);
+playerQueue.sort((a, b) => (playerRecency.get(b[0]) || '').localeCompare(playerRecency.get(a[0]) || ''));
 
 // ---------- 3. Lecture par lots de 50 ----------
 const logoByName = extras?.logos;
@@ -133,9 +163,20 @@ const batches = [];
 const chunk = (arr, kind) => { for (let i = 0; i < arr.length; i += 50) batches.push({ kind, items: arr.slice(i, i + 50) }); };
 chunk(tournamentQueue.slice(0, 50 * 6), 'tournament');           // compétitions en premier
 chunk(teamQueue.filter(([k]) => soon.has(k)), 'team');            // puis équipes des prochains matchs
-chunk(tournamentQueue.slice(50 * 6), 'tournament');
-chunk(teamQueue.filter(([k]) => !soon.has(k)), 'team');
-chunk(playerQueue, 'player');
+// Le reste est alterné pour que chaque type avance à chaque passage.
+const rest = [];
+const pushChunks = (arr, kind, into) => { for (let i = 0; i < arr.length; i += 50) into.push({ kind, items: arr.slice(i, i + 50) }); };
+const tRest = [], teamRest = [], pRest = [];
+pushChunks(tournamentQueue.slice(50 * 6), 'tournament', tRest);
+pushChunks(teamQueue.filter(([k]) => !soon.has(k)), 'team', teamRest);
+pushChunks(playerQueue, 'player', pRest);
+while (tRest.length || teamRest.length || pRest.length) {
+  if (teamRest.length) rest.push(teamRest.shift());
+  if (pRest.length) rest.push(pRest.shift());
+  if (pRest.length) rest.push(pRest.shift());
+  if (tRest.length) rest.push(tRest.shift());
+}
+batches.push(...rest);
 
 let errors = 0;
 for (const b of batches) {
@@ -179,14 +220,15 @@ for (const b of batches) {
 }
 
 // ---------- 4. Envoi ----------
-for (const kind of ['tournaments', 'participations', 'teams', 'players']) {
+out.placements = placements;
+for (const kind of ['tournaments', 'participations', 'placements', 'teams', 'players']) {
   for (let i = 0; i < out[kind].length; i += 500) {
     await rpc('mp_ingest_entities', { p_kind: kind, p_rows: out[kind].slice(i, i + 500) });
   }
 }
 stats.fiches = {
   requetes: requestsMade,
-  competitions: out.tournaments.length, participations: out.participations.length,
+  competitions: out.tournaments.length, participations: out.participations.length, palmares: placements.length,
   equipes: out.teams.length, joueurs: out.players.length,
   en_attente: { competitions: Math.max(0, tournamentQueue.length - out.tournaments.length), equipes: Math.max(0, teamQueue.length - out.teams.length), joueurs: Math.max(0, playerQueue.length - out.players.length) },
   erreurs: errors,

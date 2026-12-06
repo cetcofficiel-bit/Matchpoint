@@ -141,33 +141,18 @@ export function parseTournament(page, wt) {
       const m = k.match(/^(t\d+c\d+)$/);
       if (m && plain(v)) staff.push({ id: plain(v), role: plain(p[`${k}pos`]) });
     }
-    const placement = plain(p.placement);
+    // NB : « placement » d'une TeamCard est la place de qualification, pas le résultat :
+    // les résultats viennent de palmares.mjs.
     parts.set(team_key, {
       tournament_page: page,
       team_key,
       team_name: teamName,
       team_page: plain(p.link) || teamName,
-      placement,
-      place_min: Number(String(placement || '').match(/\d+/)?.[0]) || null,
       players,
       staff,
     });
   }
 
-  // Classement complété par le cashprize (Slot) si les TeamCards n'ont pas la place
-  for (const t of tpls) {
-    if (t.name !== 'slot') continue;
-    const place = plain(t.params.place);
-    const opp = templates(Object.values(t.params).join('|')).find((x) => /opponent$/.test(x.name));
-    const teamName = plain(opp?.params[1] || t.params.team);
-    const team_key = keyOf(teamName);
-    if (!team_key || !place) continue;
-    const prev = parts.get(team_key) || { tournament_page: page, team_key, team_name: teamName, team_page: teamName, players: [], staff: [] };
-    prev.placement = prev.placement || place;
-    prev.place_min = prev.place_min || Number(place.match(/\d+/)?.[0]) || null;
-    prev.prize_usd = money(t.params.usdprize);
-    parts.set(team_key, prev);
-  }
   return { tournament, participations: [...parts.values()] };
 }
 

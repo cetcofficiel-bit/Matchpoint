@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Matchpoint · Scores et calendrier de l'e-sport Valorant</title>
-  <meta name="description" content="Matchs en direct, à venir et résultats de la scène e-sport Valorant, toutes régions. Site de fans gratuit.">
+  <title>Matchpoint · E-sport Valorant : matchs, compétitions, équipes, joueurs</title>
+  <meta name="description" content="Matchs en direct, calendrier, résultats, compétitions, équipes et joueurs de la scène e-sport Valorant, toutes régions. Site de fans gratuit.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Saira+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -12,40 +12,23 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F1B2D'/%3E%3Cpath d='M7 23V9h4l5 7 5-7h4v14h-4v-8l-5 7-5-7v8z' fill='%23E8ECEF'/%3E%3C/svg%3E">
 </head>
 <body>
+  <a class="skip" href="#view">Aller au contenu</a>
   <header class="top">
-    <a class="brand" href="./" aria-label="Matchpoint, accueil">Matchpoint</a>
+    <a class="brand" href="#/" aria-label="Matchpoint, accueil">Matchpoint</a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#/" data-nav="home">Accueil</a>
+      <a href="#/matchs" data-nav="matchs">Matchs <span class="count" id="count-live"></span></a>
+      <a href="#/competitions" data-nav="competitions">Compétitions</a>
+      <a href="#/equipes" data-nav="equipes">Équipes</a>
+      <a href="#/joueurs" data-nav="joueurs">Joueurs</a>
+    </nav>
     <p class="sync" id="sync" aria-live="polite"></p>
   </header>
 
-  <main>
-    <section class="hero" id="hero" aria-label="À la une"></section>
-
-    <nav class="tabs" aria-label="Type de matchs">
-      <a href="#live" data-tab="live">En direct <span class="count" id="count-live"></span></a>
-      <a href="#upcoming" data-tab="upcoming">À venir</a>
-      <a href="#results" data-tab="results">Résultats</a>
-    </nav>
-
-    <form class="filters" id="filters" role="search" onsubmit="return false">
-      <label class="toggle">
-        <input type="checkbox" id="f-major">
-        <span>Gros tournois uniquement</span>
-      </label>
-      <label class="field">
-        <span class="sr">Compétition</span>
-        <select id="f-league"><option value="">Toutes les compétitions</option></select>
-      </label>
-      <label class="field grow">
-        <span class="sr">Équipe</span>
-        <input type="search" id="f-team" placeholder="Chercher une équipe" autocomplete="off">
-      </label>
-    </form>
-
-    <div id="list" class="list" aria-live="polite"></div>
-  </main>
+  <main id="view" tabindex="-1"></main>
 
   <footer class="foot">
-    <p>Matchpoint est un projet de fans gratuit et sans but lucratif. Matchs et résultats issus de <a href="https://liquipedia.net/valorant/" rel="noopener">Liquipedia</a>, sous licence <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="noopener">CC BY-SA 3.0</a>. Logos et streams fournis par <a href="https://pandascore.co" rel="noopener">PandaScore</a>.</p>
+    <p>Matchpoint est un projet de fans gratuit et sans but lucratif. Matchs, compétitions, équipes et joueurs issus de <a href="https://liquipedia.net/valorant/" rel="noopener">Liquipedia</a>, sous licence <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="noopener">CC BY-SA 3.0</a>. Logos et streams fournis par <a href="https://pandascore.co" rel="noopener">PandaScore</a>.</p>
     <p>Matchpoint a été créé dans le cadre de la politique « Legal Jibber Jabber » de Riot Games, en utilisant des éléments appartenant à Riot Games. Riot Games ne soutient ni ne sponsorise ce projet.</p>
   </footer>
 

@@ -10,7 +10,7 @@ on:
         default: '0'
       budget:
         description: "Requêtes Liquipedia max pour ce passage"
-        default: '30'
+        default: '60'
 
 concurrency:
   group: sync
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,4 +31,4 @@ jobs:
           MP_SYNC_TOKEN: ${{ secrets.MP_SYNC_TOKEN }}
           PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
           LP_DISCOVER: ${{ inputs.discover || '0' }}
-          LP_BUDGET: ${{ inputs.budget || '30' }}
+          LP_BUDGET: ${{ inputs.budget || '60' }}
