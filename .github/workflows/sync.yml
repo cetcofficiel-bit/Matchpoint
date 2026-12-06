@@ -2,7 +2,8 @@ name: Synchro des matchs
 
 on:
   schedule:
-    - cron: '17 * * * *'   # une fois par heure
+    - cron: '17 * * * *'           # passage complet, une fois par heure
+    - cron: '2,32,47 * * * *'      # matchs seuls, pour le direct (avec le passage complet : toutes les 15 min)
   workflow_dispatch:
     inputs:
       discover:
@@ -13,7 +14,7 @@ on:
         default: '60'
       rosters:
         description: "Lots de 20 effectifs à lire pour ce passage"
-        default: '3'
+        default: '8'
 
 concurrency:
   group: sync
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,3 +37,4 @@ jobs:
           LP_DISCOVER: ${{ inputs.discover || '0' }}
           LP_BUDGET: ${{ inputs.budget || '60' }}
           LP_ROSTER_PARSES: ${{ inputs.rosters || '' }}
+          LP_MODE: ${{ github.event.schedule == '2,32,47 * * * *' && 'matches' || 'full' }}

@@ -73,7 +73,7 @@ function tierOf(v) {
 const REGION_CODES = {
   eu: 'Europe', euw: 'Europe', emea: 'EMEA', na: 'North America', sa: 'South America', br: 'Brazil', latam: 'Latin America',
   las: 'Latin America South', lan: 'Latin America North', apac: 'Asia-Pacific', sea: 'Southeast Asia', oce: 'Oceania',
-  cn: 'China', kr: 'Korea', jp: 'Japan', cis: 'CIS', mena: 'MENA', tr: 'Turkey', sas: 'South Asia', int: 'International',
+  cn: 'China', kr: 'Korea', jp: 'Japan', ap: 'Asia-Pacific', as: 'Asia', cis: 'CIS', mena: 'MENA', tr: 'Turkey', sas: 'South Asia', int: 'International',
 };
 export function regionName(v) {
   const t = plain(v);

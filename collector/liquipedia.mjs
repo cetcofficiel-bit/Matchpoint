@@ -161,7 +161,12 @@ export function parseCards(html, nowMs = Date.now()) {
     const id = `lp:${matchId || hash(`${tourHref}|${o1.name}|${o2.name}|${ts}`)}`;
 
     const startsAt = Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000).toISOString() : null;
-    const status = finished ? 'completed' : startsAt && ts * 1000 <= nowMs ? 'live' : 'upcoming';
+    // En direct : commencé, pas terminé, et dans une durée plausible (BO1 2 h, BO3 4 h, BO5 6 h).
+    // Au-delà, le match est sûrement fini mais Liquipedia n'a pas encore le résultat :
+    // on le range dans les résultats, « en attente », au lieu de le laisser « en direct ».
+    const liveWindow = ((bo || 3) + 1) * 3600e3;
+    const started = startsAt && ts * 1000 <= nowMs;
+    const status = finished ? 'completed' : !started ? 'upcoming' : nowMs - ts * 1000 < liveWindow ? 'live' : 'completed';
 
     rows.push({
       id,

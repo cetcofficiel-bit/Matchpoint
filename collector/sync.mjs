@@ -81,6 +81,13 @@ const stats = {
   with_logos: withLogos,
 };
 
+// Mode léger (toutes les 15 min) : seulement les matchs.
+if (process.env.LP_MODE === 'matches') {
+  const total = await rpc('mp_ingest', { p_matches: matches, p_stats: { ...stats, mode: 'matchs' }, p_prune_prefix: upcomingRows.length > 0 ? 'lp:' : null });
+  console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed})`);
+  process.exit(0);
+}
+
 // ---------- 2. Fiches : que faut-il (re)lire ? ----------
 const now = Date.now();
 const [tState, teamState, playerState, partState] = await Promise.all([
@@ -164,10 +171,12 @@ const playerQueue = [...playerPages].filter(([k]) => !playerFetched.has(k) || no
 playerQueue.sort((a, b) => (playerRecency.get(b[0]) || '').localeCompare(playerRecency.get(a[0]) || ''));
 
 // ---------- 2 bis. Effectifs actuels (20 équipes par requête, relus tous les 2 jours) ----------
+const inMatches = new Set(matches.flatMap((m) => [m.team1_key, m.team2_key]).filter(Boolean));
 const rosterQueue = teamState
   .filter((t) => t.page && (!t.roster_at || now - Date.parse(t.roster_at) > 2 * DAY))
-  .sort((a, b) => soon.has(b.key) - soon.has(a.key) || (recency.get(b.key) || '').localeCompare(recency.get(a.key) || ''));
-const rosterParses = Number(process.env.LP_ROSTER_PARSES || (discover ? 5 : 3));
+  .sort((a, b) => soon.has(b.key) - soon.has(a.key) || inMatches.has(b.key) - inMatches.has(a.key)
+    || (recency.get(b.key) || '').localeCompare(recency.get(a.key) || ''));
+const rosterParses = Number(process.env.LP_ROSTER_PARSES || 8);
 const rosters = [];
 for (let i = 0; i < rosterParses && i * 20 < rosterQueue.length; i++) {
   try {
