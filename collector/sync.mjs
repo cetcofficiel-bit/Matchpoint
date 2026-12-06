@@ -52,6 +52,11 @@ let html;
 try {
   html = await fetchLiquipediaHtml();
 } catch (e) {
+  if (/429/.test(e.message)) {
+    // Liquipedia demande de ralentir : on saute ce passage sans erreur, le suivant reprendra.
+    console.warn('Liquipedia limite les requêtes (429) : passage ignoré, reprise à la prochaine heure.');
+    process.exit(0);
+  }
   fail(e.message);
 }
 markParse();

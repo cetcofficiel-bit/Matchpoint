@@ -45,7 +45,7 @@ export async function fetchLiquipediaHtml() {
     }
     if ((res.status === 429 || res.status >= 500) && attempt === 1) {
       // On respecte la limite de 30 s avant de réessayer une seule fois.
-      await new Promise((r) => setTimeout(r, 35_000));
+      await new Promise((r) => setTimeout(r, 90_000));
       continue;
     }
     throw new Error(`Liquipedia HTTP ${res.status}`);
