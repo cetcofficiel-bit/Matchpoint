@@ -104,6 +104,8 @@ function hash(s) {
 }
 
 export function parseCards(html, nowMs = Date.now()) {
+  // MediaWiki encode les « _ » des classes (match-ticker-card&#95;&#95;opponent).
+  html = html.replace(/&#95;/g, '_');
   const starts = [...html.matchAll(/<div\b[^>]*class="match-ticker-card"[^>]*>/g)];
   const rows = [];
   for (let i = 0; i < starts.length; i++) {
