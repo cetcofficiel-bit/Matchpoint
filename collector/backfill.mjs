@@ -25,7 +25,18 @@ export async function fetchTournamentMatches(pages, maxParses) {
       if (/429/.test(e.message)) break;
       continue;
     }
-    rows.push(...parseCards(html).filter((r) => r.status === 'completed'));
+    // Un ticker filtré par compétition n'affiche pas le nom du tournoi sur ses cartes :
+    // on découpe la réponse par bloc pour rattacher chaque match à la compétition demandée.
+    batch.forEach((page, k) => {
+      const from = html.indexOf(`id="mp-b${k}"`);
+      if (from < 0) return;
+      const to = html.indexOf(`id="mp-b${k + 1}"`, from);
+      for (const r of parseCards(html.slice(from, to > 0 ? to : undefined))) {
+        if (r.status !== 'completed') continue;
+        if (!r.tournament_page) r.tournament_page = page;
+        rows.push(r);
+      }
+    });
     done.push(...batch);
   }
   return { rows, done };

@@ -130,7 +130,10 @@ export function parseMatchWikitext(wt) {
 /** matches : [{id, team1, team2, starts_at, team1_key, team2_key}] → { details, stats } */
 export async function fetchDetails(matches) {
   const titles = matches.map((m) => matchPageTitle(m.id));
-  const pages = await fetchPages(titles);
+  const pages = new Map();
+  for (let i = 0; i < titles.length; i += 50) {
+    for (const [k, v] of await fetchPages(titles.slice(i, i + 50))) pages.set(k, v);
+  }
   const existing = matches.filter((m) => {
     const p = pages.get(matchPageTitle(m.id));
     return p && !p.missing;

@@ -226,7 +226,7 @@ for (const p of partState) {
 }
 const teamQueue = [...teamPages].filter(([k]) => !teamFetched.has(k) || now - teamFetched.get(k) > 3 * DAY);
 // les équipes des matchs à venir d'abord, puis les plus actives au haut niveau
-const soon = new Set(matches.filter((m) => m.status !== 'completed').flatMap((m) => [m.team1_key, m.team2_key]));
+const soon = new Set(matches.filter((m) => m.status !== 'completed' && m.featured).flatMap((m) => [m.team1_key, m.team2_key]));
 teamQueue.sort((a, b) => soon.has(b[0]) - soon.has(a[0]) || (recency.get(b[0]) || '').localeCompare(recency.get(a[0]) || ''));
 
 // Joueurs : ceux des effectifs connus, relus tous les 7 jours.
@@ -237,9 +237,11 @@ const playerQueue = [...playerPages].filter(([k]) => !playerFetched.has(k) || no
 playerQueue.sort((a, b) => (playerRecency.get(b[0]) || '').localeCompare(playerRecency.get(a[0]) || ''));
 
 // ---------- 2 bis. Effectifs actuels (20 équipes par requête, relus tous les 2 jours) ----------
-const inMatches = new Set(matches.flatMap((m) => [m.team1_key, m.team2_key]).filter(Boolean));
+// Effectifs : seulement les équipes qui jouent des matchs importants (ou passées par une compétition S/A/B).
+const inMatches = new Set([...matches, ...extra].filter((m) => m.featured).flatMap((m) => [m.team1_key, m.team2_key]).filter(Boolean));
 const rosterQueue = teamState
-  .filter((t) => t.page && (!t.roster_at || now - Date.parse(t.roster_at) > 2 * DAY))
+  .filter((t) => t.page && (inMatches.has(t.key) || (recency.get(t.key) || '').startsWith('1')))
+  .filter((t) => !t.roster_at || now - Date.parse(t.roster_at) > 2 * DAY)
   .sort((a, b) => soon.has(b.key) - soon.has(a.key) || inMatches.has(b.key) - inMatches.has(a.key)
     || (recency.get(b.key) || '').localeCompare(recency.get(a.key) || ''));
 const rosterParses = Number(process.env.LP_ROSTER_PARSES || 8);

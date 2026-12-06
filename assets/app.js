@@ -452,7 +452,24 @@
     document.title = `${t.name} · Matchpoint`;
     const today = todayISO();
     const status = t.start_date > today ? `Commence le ${fmtDate(t.start_date)}` : t.end_date && t.end_date < today ? 'Terminée' : '<span class="live">EN COURS</span>';
-    const winner = parts.find((p) => p.place_min === 1), finalist = parts.find((p) => p.place_min === 2);
+    // Gagnants des finales de chaque bracket (une qualification peut en avoir plusieurs)
+    const finalsWon = [];
+    {
+      const last = new Map();
+      for (const m of matches) {
+        const r = m.id.match(/^lp:(.+)_R(\d+)-M(\d+)$/);
+        if (!r) continue;
+        const cur = last.get(r[1]);
+        if (!cur || +r[2] > cur.round) last.set(r[1], { round: +r[2], ms: [m] });
+        else if (+r[2] === cur.round) cur.ms.push(m);
+      }
+      for (const { ms } of last.values()) {
+        const f = ms.length === 1 ? ms[0] : null;
+        if (f && f.status === 'completed' && f.winner) finalsWon.push({ team_key: f[`team${f.winner}_key`], team_name: f[`team${f.winner}`] });
+      }
+    }
+    const multi = finalsWon.length > 1;
+    const winner = multi ? null : parts.find((p) => p.place_min === 1), finalist = multi ? null : parts.find((p) => p.place_min === 2);
     const live = matches.filter((m) => m.status === 'live');
     const upcoming = matches.filter((m) => m.status === 'upcoming' && known(m));
     const done = matches.filter((m) => m.status === 'completed').reverse();
@@ -490,6 +507,7 @@
           ${t.team_count || parts.length ? `<div class="kpi"><div class="v">${t.team_count || parts.length}</div><div class="k">Équipes</div></div>` : ''}
           ${winner ? `<div class="kpi"><div class="v" style="font-size:1.15rem">${link.team(winner.team_key, winner.team_name)}</div><div class="k">${icon('trophy')} Vainqueur</div></div>` : ''}
           ${finalist ? `<div class="kpi"><div class="v" style="font-size:1.15rem">${link.team(finalist.team_key, finalist.team_name)}</div><div class="k">Finaliste</div></div>` : ''}
+          ${multi ? `<div class="kpi"><div class="v" style="font-size:1.15rem">${finalsWon.map((w) => link.team(w.team_key, w.team_name)).join(', ')}</div><div class="k">${icon('trophy')} Qualifiés</div></div>` : ''}
         </div>
       </div>
       ${tabs.length > 1 ? `<nav class="seg" style="margin-top:1rem">${tabs.map(([k, l]) => `<a href="${base}/${k}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : ''}
@@ -545,8 +563,9 @@
     const recent = matches.filter((m) => m.status === 'completed' && m.winner && m.starts_at >= since);
     const wins = recent.filter((m) => (m.team1_key === key) === (m.winner === 1)).length;
     const next = matches.filter((m) => m.status === 'upcoming' || m.status === 'live').reverse();
-    const titles = parts.filter((p) => p.t && p.place_min === 1 && p.t.tier && p.t.tier <= 3).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
-    const finals = parts.filter((p) => p.t && p.place_min === 2 && p.t.tier && p.t.tier <= 3);
+    const realComp = (t) => t && t.tier && t.tier <= 3 && !/qualifier|qualification/i.test(t.name || '');
+    const titles = parts.filter((p) => realComp(p.t) && p.place_min === 1).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
+    const finals = parts.filter((p) => realComp(p.t) && p.place_min === 2);
     const palmares = [...titles, ...finals].sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
     const headCoach = staff.find((p) => /head coach/i.test(p.role || '')) || staff.find((p) => /coach/i.test(p.role || ''));
 
@@ -633,7 +652,7 @@
     const agentCount = new Map();
     for (const r of rows) for (const a of r.agents || []) agentCount.set(a, (agentCount.get(a) || 0) + 1);
     const agents = [...agentCount].sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const palmares = parts.filter((x) => x.t && x.t.tier && x.t.tier <= 3).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
+    const palmares = parts.filter((x) => x.t && x.t.tier && x.t.tier <= 3 && !/qualifier|qualification/i.test(x.t.name || '')).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
 
     view.innerHTML = `
       <div class="hero">
