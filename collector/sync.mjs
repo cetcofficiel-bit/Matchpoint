@@ -33,6 +33,17 @@ const rows = [...byId.values()];
 
 // Garde-fou : si Liquipedia change sa mise en page, on n'efface rien et on le signale.
 if (upcomingRows.length === 0 && recentRows.length === 0) {
+  // Diagnostic : uniquement la structure (balises et classes), sans le texte.
+  const counts = new Map();
+  for (const m of html.matchAll(/class="([^"]+)"/g)) {
+    for (const c of m[1].split(/\s+/)) if (/match|ticker|team|opponent|timer/i.test(c)) counts.set(c, (counts.get(c) || 0) + 1);
+  }
+  console.log('Classes trouvées :', [...counts].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([c, n]) => `${c}=${n}`).join(' '));
+  const first = html.search(/class="[^"]*(match|ticker)/i);
+  const skeleton = html.slice(Math.max(0, first - 200), first + 4000)
+    .replace(/>[^<]+</g, '><')
+    .replace(/\s(href|src|srcset|title|alt|style|width|height|decoding|loading)="[^"]*"/g, '');
+  console.log('Structure :', skeleton);
   fail(`Aucun match lu dans la réponse de Liquipedia (${html.length} caractères). La mise en page a peut-être changé.`);
 }
 
