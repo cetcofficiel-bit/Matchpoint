@@ -24,3 +24,14 @@ for (const p of json.query?.pages || []) {
   console.log('Sections :', heads.join(' / '));
   console.log([...new Set(out)].slice(0, 60).join('\n'));
 }
+
+// Valeurs de quelques paramètres d'infobox (métadonnées courtes uniquement)
+import { templates } from './wikitext.mjs';
+const keys = (process.env.PROBE_KEYS || '').split(',').filter(Boolean);
+if (keys.length) {
+  for (const p of json.query?.pages || []) {
+    const wt = p.revisions?.[0]?.slots?.main?.content || '';
+    const ib = templates(wt).find((t) => t.name.startsWith('infobox'));
+    console.log(`${p.title} :`, JSON.stringify(Object.fromEntries(keys.map((k) => [k, (ib?.params[k] || '').slice(0, 80)]))));
+  }
+}

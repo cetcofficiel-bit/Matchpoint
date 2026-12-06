@@ -6,6 +6,9 @@ on:
       titles:
         description: "Pages à examiner, séparées par |"
         default: 'Team Heretics|Aspas|VCT/2025/Champions|VCT/2027/EMEA Kickoff'
+      keys:
+        description: "Paramètres d'infobox à afficher, séparés par des virgules"
+        default: ''
 
 jobs:
   probe:
@@ -19,3 +22,4 @@ jobs:
       - run: node collector/probe.mjs
         env:
           PROBE_TITLES: ${{ inputs.titles }}
+          PROBE_KEYS: ${{ inputs.keys }}
