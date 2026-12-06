@@ -3,24 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Matchpoint · E-sport Valorant : matchs, compétitions, équipes, joueurs</title>
-  <meta name="description" content="Matchs en direct, calendrier, résultats, compétitions, équipes et joueurs de la scène e-sport Valorant, toutes régions. Site de fans gratuit.">
+  <meta name="theme-color" content="#0D1320">
+  <title>Matchpoint · E-sport Valorant</title>
+  <meta name="description" content="Matchs en direct, calendrier, résultats, compétitions, équipes et joueurs de l'e-sport Valorant. Site de fans gratuit.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Saira+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F1B2D'/%3E%3Cpath d='M7 23V9h4l5 7 5-7h4v14h-4v-8l-5 7-5-7v8z' fill='%23E8ECEF'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230D1320'/%3E%3Crect x='11' y='11' width='10' height='10' rx='2' fill='%23FF4D5E' transform='rotate(45 16 16)'/%3E%3C/svg%3E">
 </head>
 <body>
+  <!-- Icônes -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+      <symbol id="i-swords" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 6.5L18 3h3v3l-3.5 8.5M5 14l-2 2 2 2 2-2"/></symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+      <symbol id="i-money" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.5-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.5 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 21h8M12 16v5"/></symbol>
+      <symbol id="i-stage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V10l7-5 7 5v10M9 20v-5h6v5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM4 21V5"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></symbol>
+      <symbol id="i-whistle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="14" r="6"/><path d="M13 9.5L21 6v5h-6"/></symbol>
+    </defs>
+  </svg>
+
   <a class="skip" href="#view">Aller au contenu</a>
   <header class="top">
     <a class="brand" href="#/" aria-label="Matchpoint, accueil">Matchpoint</a>
     <nav class="nav" aria-label="Sections">
-      <a href="#/" data-nav="home">Accueil</a>
-      <a href="#/matchs" data-nav="matchs">Matchs <span class="count" id="count-live"></span></a>
-      <a href="#/competitions" data-nav="competitions">Compétitions</a>
-      <a href="#/equipes" data-nav="equipes">Équipes</a>
-      <a href="#/joueurs" data-nav="joueurs">Joueurs</a>
+      <a href="#/" data-nav="home"><svg class="ico"><use href="#i-home"/></svg><span class="lbl">Accueil</span></a>
+      <a href="#/matchs" data-nav="matchs"><svg class="ico"><use href="#i-swords"/></svg><span class="lbl">Matchs</span><span class="count" id="count-live"></span></a>
+      <a href="#/competitions" data-nav="competitions"><svg class="ico"><use href="#i-trophy"/></svg><span class="lbl">Compétitions</span></a>
+      <a href="#/equipes" data-nav="equipes"><svg class="ico"><use href="#i-shield"/></svg><span class="lbl">Équipes</span></a>
+      <a href="#/joueurs" data-nav="joueurs"><svg class="ico"><use href="#i-user"/></svg><span class="lbl">Joueurs</span></a>
     </nav>
     <p class="sync" id="sync" aria-live="polite"></p>
   </header>
@@ -28,7 +53,7 @@
   <main id="view" tabindex="-1"></main>
 
   <footer class="foot">
-    <p>Matchpoint est un projet de fans gratuit et sans but lucratif. Matchs, compétitions, équipes et joueurs issus de <a href="https://liquipedia.net/valorant/" rel="noopener">Liquipedia</a>, sous licence <a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="noopener">CC BY-SA 3.0</a>. Logos et streams fournis par <a href="https://pandascore.co" rel="noopener">PandaScore</a>.</p>
+    <p>Site de fans gratuit. Données <a href="https://liquipedia.net/valorant/" rel="noopener">Liquipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" rel="noopener">CC BY-SA 3.0</a>), logos et streams <a href="https://pandascore.co" rel="noopener">PandaScore</a>.</p>
     <p>Matchpoint a été créé dans le cadre de la politique « Legal Jibber Jabber » de Riot Games, en utilisant des éléments appartenant à Riot Games. Riot Games ne soutient ni ne sponsorise ce projet.</p>
   </footer>
 
