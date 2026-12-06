@@ -1,0 +1,21 @@
+name: Sonde Liquipedia (dev)
+
+on:
+  workflow_dispatch:
+    inputs:
+      titles:
+        description: "Pages à examiner, séparées par |"
+        default: 'Team Heretics|Aspas|VCT/2025/Champions|VCT/2027/EMEA Kickoff'
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node collector/probe.mjs
+        env:
+          PROBE_TITLES: ${{ inputs.titles }}
