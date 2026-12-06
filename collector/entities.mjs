@@ -62,6 +62,33 @@ export async function categoryMembers(category, max = 3000) {
 const find = (tpls, name) => tpls.find((t) => t.name === name);
 const first = (...vals) => vals.map(plain).find((v) => v) || null;
 const TIER = { 1: 'S', 2: 'A', 3: 'B', 4: 'C', 5: 'D' };
+const TIER_NUM = { S: 1, A: 2, B: 3, C: 4, D: 5 };
+// « S-Tier », « 1 », « Tier 1 » → 1
+function tierOf(v) {
+  const t = plain(v) || '';
+  const d = t.match(/\d/);
+  if (d) return Number(d[0]);
+  return TIER_NUM[t.trim().charAt(0).toUpperCase()] || null;
+}
+const REGION_CODES = {
+  eu: 'Europe', euw: 'Europe', emea: 'EMEA', na: 'North America', sa: 'South America', br: 'Brazil', latam: 'Latin America',
+  las: 'Latin America South', lan: 'Latin America North', apac: 'Asia-Pacific', sea: 'Southeast Asia', oce: 'Oceania',
+  cn: 'China', kr: 'Korea', jp: 'Japan', cis: 'CIS', mena: 'MENA', tr: 'Turkey', sas: 'South Asia', int: 'International',
+};
+export function regionName(v) {
+  const t = plain(v);
+  if (!t) return null;
+  return REGION_CODES[t.toLowerCase()] || t;
+}
+// Région d'une compétition : infobox, sinon chemin (VCT/2027/EMEA/...) ou nom.
+function tournamentRegion(page, a, name) {
+  const direct = regionName(a.region);
+  if (direct) return direct;
+  const hay = `${page} ${name}`;
+  for (const r of ['Americas', 'EMEA', 'Pacific', 'China']) if (new RegExp(`\\b${r}\\b`, 'i').test(hay)) return r;
+  if (/champions|masters|international|world/i.test(hay)) return 'International';
+  return plain(a.country);
+}
 
 // ---------- Compétitions ----------
 export function parseTournament(page, wt) {
@@ -69,7 +96,7 @@ export function parseTournament(page, wt) {
   const ib = find(tpls, 'infobox league');
   if (!ib) return null;
   const a = ib.params;
-  const tierNum = Number(plain(a.liquipediatier)) || null;
+  const tierNum = tierOf(a.liquipediatier);
   const tournament = {
     page,
     name: first(a.name) || page.split('/').pop(),
@@ -79,7 +106,7 @@ export function parseTournament(page, wt) {
     tier: tierNum,
     tier_label: TIER[tierNum] || null,
     tier_type: first(a.liquipediatiertype),
-    region: first(a.region),
+    region: tournamentRegion(page, a, plain(a.name) || ''),
     location: first(a.city, a.location, a.country),
     country: first(a.country),
     venue: first(a.venuename, a.venue),
@@ -154,7 +181,7 @@ export function parseTeam(page, wt) {
     key: keyOf(page),
     page,
     name,
-    region: first(a.region),
+    region: regionName(a.region),
     location: first(a.location),
     created: isoDate(a.created) || first(a.created),
     disbanded: isoDate(a.disbanded) || first(a.disbanded),

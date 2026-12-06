@@ -94,11 +94,15 @@ for (const page of tickerTournaments) {
   if (!s || now - Date.parse(s.fetched_at) > 6 * HOUR) tournamentQueue.push(page);
 }
 // Historique (palmarès) : compétitions S, A et B, découvertes une fois par jour.
-if (new Date().getUTCHours() === 4 || tState.length < 100) {
+if (new Date().getUTCHours() === 4 || tState.length < 100 || process.env.LP_DISCOVER === '1') {
   for (const cat of ['S-Tier Tournaments', 'A-Tier Tournaments', 'B-Tier Tournaments']) {
     try {
       const pages = await categoryMembers(cat, 4000);
-      for (const page of pages.reverse()) if (!tFetched.has(page) && !tournamentQueue.includes(page)) tournamentQueue.push(page);
+      for (const page of pages.reverse()) {
+        const s = tFetched.get(page);
+        const stale = !s || now - Date.parse(s.fetched_at) > 30 * DAY;
+        if (stale && !tournamentQueue.includes(page)) tournamentQueue.push(page);
+      }
     } catch (e) {
       console.warn(`Catégorie ${cat} illisible : ${e.message}`);
     }
