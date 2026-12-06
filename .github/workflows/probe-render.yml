@@ -1,0 +1,21 @@
+name: Sonde rendu (dev)
+
+on:
+  workflow_dispatch:
+    inputs:
+      wikitext:
+        description: "Wikitext à rendre"
+        default: '{{:Match:ID_2XQaRKnorv_R02-M001}}'
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node collector/probe-render.mjs
+        env:
+          PROBE_WIKITEXT: ${{ inputs.wikitext }}
