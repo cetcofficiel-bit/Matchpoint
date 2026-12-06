@@ -214,6 +214,28 @@ ol.matches.boxed { background: var(--panel); border: 1px solid var(--line); bord
 .form-w { background: var(--win); color: #0D1320; }
 .form-l { background: #3B4658; color: var(--text); }
 
+/* ---------- Encadré « En bref » : petites cases étiquette au-dessus, valeur en dessous ---------- */
+.brief {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 1.1rem 1.5rem;
+  margin: 0 0 0.5rem; padding: 1.1rem 1.25rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+}
+.brief > div { min-width: 0; }
+.brief dt { color: var(--muted); font-size: 0.8125rem; margin-bottom: 0.25rem; }
+.brief dd { margin: 0; font-weight: 600; font-size: 1.0625rem; line-height: 1.4; }
+.brief dd .tier { vertical-align: -0.35em; margin-right: 0.2rem; }
+.brief dd .ico { vertical-align: -0.15em; }
+.brief dd a { text-decoration: none; }
+.brief dd a:hover { text-decoration: underline; }
+.brief dd .muted { font-weight: 400; font-size: 0.9375rem; }
+.brief dd .form { margin-left: 0.15rem; }
+.brief .ico { color: var(--gold); }
+.brief .big { font: 700 1.5rem/1 var(--display); }
+.lp-link { margin: 2rem 0 0; font-size: 0.875rem; }
+.lp-link a { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--muted); text-decoration: none; }
+.lp-link a:hover { color: var(--text); }
+.note { color: var(--muted); font-size: 0.9375rem; margin: 0 0 0.6rem; }
+.note a { color: var(--text); }
+
 /* ---------- À propos ---------- */
 .about { margin: 1.25rem 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .about summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; list-style: none; }
@@ -244,7 +266,10 @@ ol.matches.boxed { background: var(--panel); border: 1px solid var(--line); bord
 .pc-sub:empty { display: none; }
 .player-cards a:has(.pc-sub:empty) strong { grid-row: span 2; }
 .tag { font: 700 0.68rem/1 var(--body); color: #0D1320; background: var(--gold); padding: 0.18rem 0.35rem; border-radius: 4px; }
-.roster-extra { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.75rem 0 0; font-size: 0.875rem; }
+.roster-extra { display: grid; gap: 0.35rem; margin: 0.8rem 0 0; font-size: 0.875rem; }
+.roster-extra > div { display: flex; gap: 0.6rem; }
+.roster-extra dt { color: var(--muted); min-width: 6.5rem; }
+.roster-extra dd { margin: 0; }
 .roster-extra a { text-decoration: none; font-weight: 600; }
 .roster-extra a:hover { text-decoration: underline; }
 
@@ -291,6 +316,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
   .team .name { white-space: normal; font-size: 0.9375rem; }
 }
 @media (max-width: 560px) {
+  .brief { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1rem; gap: 1rem; }
   .player-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nav a { padding: 0.5rem 0.55rem; font-size: 0.95rem; }

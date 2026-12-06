@@ -55,6 +55,10 @@
   function fmtRange(a, b) {
     if (!a) return 'Dates à confirmer';
     if (!b || a === b) return fmtDate(a);
+    if (a.slice(0, 4) === b.slice(0, 4)) {
+      const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date(`${a}T12:00:00`));
+      return `${short} au ${fmtDate(b)}`;
+    }
     return `${fmtDate(a)} au ${fmtDate(b)}`;
   }
   function dayLabel(date) {
@@ -138,7 +142,6 @@
   };
   const title = (ico, text, extra = '') => `<h2 class="title">${icon(ico)}${text}${extra}</h2>`;
   const streamBtn = (url, live) => (url ? `<a class="btn-stream" href="${esc(url)}" target="_blank" rel="noopener" title="Ouvrir le stream">${icon('play')}${live ? 'Regarder' : 'Stream'}</a>` : '');
-  const about = (txt, page, label = 'À propos') => (txt ? `<details class="about"><summary>${icon('book')}${label} <span class="muted small">(en anglais)</span></summary><p>${esc(txt)}</p>${page ? `<p class="source"><a href="${LP}${esc(page.replace(/ /g, '_'))}" rel="noopener" target="_blank">Source : Liquipedia</a></p>` : ''}</details>` : '');
   const medal = (pm, placement) => (pm === 1 ? `<span class="medal gold">${icon('trophy')}1er</span>` : pm === 2 ? `<span class="medal silver">${icon('trophy')}2e</span>` : `<span class="medal">${PLACE(placement)}</span>`);
 
   const link = {
@@ -166,7 +169,7 @@
     const live = m.status === 'live';
     return `
       <article class="board${live ? ' is-live' : ''}">
-        <p class="board-event">${live ? '<span class="pulse">En direct</span>' : ''}${link.comp(m.tournament_page, m.league_name || 'Compétition')}</p>
+        <p class="board-event">${live ? '<span class="pulse">En direct</span>' : ''}${link.comp(t?.page || m.tournament_page, t?.name || m.league_name || 'Compétition')}</p>
         <div class="board-teams">
           <div class="board-team">${logo(m, 1, 'lg')}${link.team(m.team1_key, teamName(m, 1))}</div>
           <div class="board-score">${(live || m.status === 'completed') && (m.score1 != null || m.score2 != null)
@@ -196,7 +199,7 @@
         <div class="team home${w2 ? ' lost' : ''}${w1 ? ' won' : ''}"><span class="name">${link.team(m.team1_key, teamName(m, 1))}</span>${logo(m, 1)}</div>
         <div class="score">${center}</div>
         <div class="team away${w1 ? ' lost' : ''}${w2 ? ' won' : ''}">${logo(m, 2)}<span class="name">${link.team(m.team2_key, teamName(m, 2))}</span></div>
-        <div class="event">${showEvent ? link.comp(m.tournament_page, m.league_name || '') : esc(stageFr(m.serie_name))}</div>
+        <div class="event">${showEvent ? link.comp(m._t?.page || m.tournament_page, m._t?.name || m.league_name || '') : esc(stageFr(m.serie_name))}</div>
         <span class="watch">${!done ? streamBtn(m.stream_url, live) : ''}</span>
       </li>`;
   }
@@ -268,6 +271,7 @@
     ]);
     const upcoming = upcomingAll.filter((m) => m.team1 || m.team2);
     const resolveT = await tournamentsFor([...live, ...upcoming, ...results].map((m) => m.tournament_page));
+    results.forEach((m) => { m._t = resolveT(m.tournament_page); });
     const byTier = (a, b) => (resolveT(a.tournament_page)?.tier || 9) - (resolveT(b.tournament_page)?.tier || 9);
     const heroPool = live.length ? [...live].sort(byTier).slice(0, 3) : upcoming.slice(0, 1);
     const heroTitle = live.length ? `<span class="pulse">${live.length > 1 ? `${live.length} matchs en direct` : 'En direct'}</span>` : `${icon('calendar')}Prochain match`;
@@ -410,6 +414,34 @@
     draw();
   }
 
+  // ---------------------------------------------------------------- Fiches : helpers communs
+  // Une fiche = un titre, un encadré « En bref » (label → valeur, une seule source par info),
+  // puis toujours les mêmes rubriques dans le même ordre.
+  const brief = (rows) => {
+    const list = rows.filter((r) => r && r[1]);
+    return list.length ? `<dl class="brief">${list.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '';
+  };
+  const lpLink = (page) => (page ? `<p class="lp-link"><a href="${LP}${esc(page.replace(/ /g, '_'))}" rel="noopener" target="_blank">${icon('book')}Plus de détails sur Liquipedia (en anglais)</a></p>` : '');
+  async function attachTournaments(rows) {
+    const resolve = await tournamentsFor(rows.map((m) => m.tournament_page));
+    rows.forEach((m) => { m._t = resolve(m.tournament_page); });
+    return resolve;
+  }
+  const whenText = (iso) => {
+    const d = new Date(iso);
+    return `${dayLabel(d).toLowerCase()} à ${timeFmt.format(d)}`;
+  };
+  const opponentOf = (m, key) => (m.team1_key === key ? { key: m.team2_key, name: teamName(m, 2) } : { key: m.team1_key, name: teamName(m, 1) });
+  function compStatus(t) {
+    const today = todayISO();
+    if (!t.start_date) return '';
+    if (t.start_date > today) return `À venir (début ${fmtDate(t.start_date)})`;
+    if (!t.end_date || t.end_date >= today) return '<span class="pulse">En cours</span>';
+    return 'Terminée';
+  }
+  const matchList = (rows) => `<ol class="matches boxed">${rows.map((m) => matchRow(m, { showEvent: true, showDate: true })).join('')}</ol>`;
+
+  // ---------------------------------------------------------------- Compétition
   async function competitionView(page) {
     const [[t], parts, matches, children] = await Promise.all([
       api(`mp_tournaments?page=eq.${q(page)}`),
@@ -418,46 +450,48 @@
       api(`mp_tournaments?select=page,name,tier,tier_label,start_date,end_date&page=like.${q(`${page}/*`)}&tier=not.is.null&order=start_date.asc&limit=50`),
     ]);
     if (!t) {
-      view.innerHTML = `${pageHead(esc(page.split('/').pop()))}<p class="empty">Pas encore dans la base, réessaie dans une heure.</p>`;
+      view.innerHTML = `${pageHead(esc(page.split('/').pop()))}<p class="empty">Cette compétition n'est pas encore dans la base.</p>`;
       return;
     }
-    const ranked = parts.filter((p) => p.place_min).sort((a, b) => a.place_min - b.place_min);
+    document.title = `${t.name} · Matchpoint`;
+    const winner = parts.find((p) => p.place_min === 1);
+    const finalist = parts.find((p) => p.place_min === 2);
     const live = matches.filter((m) => m.status === 'live');
     const upcoming = matches.filter((m) => (m.status === 'upcoming' || m.status === 'postponed') && (m.team1 || m.team2));
     const done = matches.filter((m) => m.status === 'completed').reverse();
     const rostered = parts.filter((p) => (p.players || []).length);
-    const resolveT = await tournamentsFor(matches.map((m) => m.tournament_page));
-    document.title = `${t.name} · Matchpoint`;
-    const modeFr = t.mode === 'Online' ? 'En ligne' : t.mode === 'Offline' ? 'LAN' : t.mode;
+    const resolveT = await attachTournaments(matches);
+    const modeFr = t.mode === 'Online' ? 'en ligne' : t.mode === 'Offline' ? 'en LAN' : '';
+    const where = [t.location, t.country && t.country !== t.location ? place(t.country) : null].filter(Boolean).join(', ');
 
     view.innerHTML = `
       <header class="page-head">
         <div>
           <p class="crumbs"><a href="#/competitions">${icon('trophy')} Compétitions</a></p>
           <h1>${esc(t.name)}</h1>
-          ${chips([
-            ['trophy', t.tier_label ? `Niveau ${t.tier_label} (${TIER_NAMES[t.tier_label]})` : ''],
-            ['globe', place(t.region)],
-            ['calendar', fmtRange(t.start_date, t.end_date)],
-            ['pin', [t.location, t.country && t.country !== t.location ? place(t.country) : null].filter(Boolean).join(', ')],
-            ['screen', esc(modeFr || '')],
-            ['money', t.prize_usd ? `<span class="prize">${usd.format(t.prize_usd)}</span>` : ''],
-            ['users', parts.length ? `${t.team_count || parts.length} équipes` : ''],
-          ])}
         </div>
       </header>
-      ${ranked.length ? `<section>${title('trophy', 'Podium')}<ol class="rows">${ranked.map((p) => `
-        <li>${medal(p.place_min, p.placement)}<span class="grow">${link.team(p.team_key, p.team_name)}</span></li>`).join('')}</ol></section>` : ''}
+      ${brief([
+        ['Statut', compStatus(t)],
+        ['Niveau', t.tier_label ? `${tierBadge(t)} ${TIER_NAMES[t.tier_label]}` : ''],
+        ['Région', place(t.region)],
+        ['Dates', fmtRange(t.start_date, t.end_date)],
+        ['Lieu', where ? `${where}${modeFr ? ` <span class="muted">(${modeFr.replace('en ', '')})</span>` : ''}` : modeFr ? cap(modeFr) : ''],
+        ['Cashprize', t.prize_usd ? `<span class="prize">${usd.format(t.prize_usd)}</span>` : ''],
+        ['Équipes', t.team_count || parts.length ? `<span class="big">${t.team_count || parts.length}</span>` : ''],
+        ['Vainqueur', winner ? `${icon('trophy')} ${link.team(winner.team_key, winner.team_name)}` : ''],
+        ['Finaliste', finalist ? link.team(finalist.team_key, finalist.team_name) : ''],
+      ])}
       ${live.length ? `<section><h2 class="title"><span class="pulse">En direct</span></h2><ol class="matches boxed">${live.map((m) => matchRow(m)).join('')}</ol></section>` : ''}
-      ${upcoming.length ? `<section>${title('calendar', 'À venir')}${groupedMatches(upcoming, resolveT)}</section>` : ''}
+      ${upcoming.length ? `<section>${title('calendar', 'Prochains matchs')}${groupedMatches(upcoming, resolveT)}</section>` : ''}
       ${done.length ? `<section>${title('history', 'Résultats')}${groupedMatches(done, resolveT)}</section>` : ''}
       ${children.length ? `<section>${title('stage', 'Étapes')}<ol class="rows">${children.map((c) => `<li>${tierBadge(c)}<span class="grow"><a href="#/competition/${q(c.page)}">${esc(c.name)}</a></span><span class="muted small nowrap">${fmtRange(c.start_date, c.end_date)}</span></li>`).join('')}</ol></section>` : ''}
-      ${rostered.length ? `<section>${title('users', 'Équipes')}<ul class="roster-cards">${rostered.map((p) => `
+      ${rostered.length ? `<section>${title('users', 'Équipes participantes')}<ul class="roster-cards">${rostered.map((p) => `
         <li>
           <h3>${link.team(p.team_key, p.team_name)}${p.place_min ? medal(p.place_min, p.placement) : ''}</h3>
           <ul class="players">${(p.players || []).filter((pl) => !pl.sub).map((pl) => `<li>${link.player(pl.key, pl.id)}</li>`).join('')}</ul>
         </li>`).join('')}</ul></section>` : ''}
-      ${about(t.description, page)}`;
+      ${lpLink(page)}`;
   }
 
   // ---------------------------------------------------------------- Équipes
@@ -487,13 +521,12 @@
       const rows = (searchRows || list).filter((t) => !region || t.region === region);
       $('team-list').innerHTML = rows.length ? `
         <div class="table-wrap"><table class="data">
-          <thead><tr><th scope="col">Équipe</th><th scope="col">Pays / région</th><th scope="col" class="num">V-D</th><th scope="col" class="num">Victoires</th><th scope="col">Forme</th></tr></thead>
+          <thead><tr><th scope="col">Équipe</th><th scope="col">Pays</th><th scope="col" class="num">Bilan récent</th><th scope="col">Forme</th></tr></thead>
           <tbody>${rows.map((t) => `
             <tr>
               <td><span class="team-cell">${logo(t, 0)}${link.team(t.key, t.name)}</span></td>
               <td>${place(t.location || t.region)}</td>
-              <td class="num">${t.matches != null ? `${t.wins}-${t.losses}` : ''}</td>
-              <td class="num">${t.matches >= 5 ? pct(t.win_rate) : '<span class="muted">-</span>'}</td>
+              <td class="num">${t.matches != null ? `<span class="good">${t.wins} V</span> - <span class="bad">${t.losses} D</span>` : ''}</td>
               <td>${form((t.form || []).slice(0, 5))}</td>
             </tr>`).join('')}</tbody>
         </table></div>`
@@ -522,89 +555,83 @@
       api(`mp_participations?team_key=eq.${q(key)}&select=*,t:mp_tournaments(page,name,short_name,tier,tier_label,start_date,end_date,region)`),
       api(`mp_matches?or=(team1_key.eq.${q(key)},team2_key.eq.${q(key)})&order=starts_at.desc.nullslast&limit=80`),
     ]);
-    const name = team?.name || stats?.name || matches[0]?.[matches[0]?.team1_key === key ? 'team1' : 'team2'] || key;
+    const name = team?.name || stats?.name || (matches[0] ? (matches[0].team1_key === key ? matches[0].team1 : matches[0].team2) : key);
     document.title = `${name} · Matchpoint`;
     const sortedParts = parts.filter((p) => p.t).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
-    const withRoster = sortedParts.find((p) => (p.players || []).length);
     const podiums = sortedParts.filter((p) => p.place_min && p.place_min <= 2 && p.t.tier && p.t.tier <= 3);
     const titles = podiums.filter((p) => p.place_min === 1);
-    const upcoming = matches.filter((m) => m.status !== 'completed').reverse();
-    const recent = matches.filter((m) => m.status === 'completed').slice(0, 10);
+    const upcoming = matches.filter((m) => m.status === 'upcoming' || m.status === 'live').reverse();
+    const recent = matches.filter((m) => m.status === 'completed').slice(0, 8);
+    await attachTournaments([...upcoming, ...recent]);
     const sideLogo = matches.find((m) => (m.team1_key === key ? m.team1_logo : m.team2_logo));
     const logoSrc = team?.logo || (sideLogo ? (sideLogo.team1_key === key ? sideLogo.team1_logo : sideLogo.team2_logo) : null);
 
-    // Effectif actuel : liste des personnes actives de l'équipe sur Liquipedia,
-    // séparée en joueurs, remplaçants et staff (les créateurs de contenu sont exclus).
+    // Effectif actuel : joueurs / remplaçants / staff (créateurs de contenu exclus)
     const roster = team?.roster || [];
     const kind = (p) => p.kind || 'player';
     const starters = roster.filter((p) => kind(p) === 'player');
     const subs = roster.filter((p) => kind(p) === 'sub');
     const staff = roster.filter((p) => kind(p) === 'staff');
-    const coach = staff.find((p) => /head coach/i.test(p.role || '')) || staff.find((p) => /coach/i.test(p.role || ''));
-    let rosterHtml = '';
+    const headCoach = staff.find((p) => /head coach/i.test(p.role || '')) || staff.find((p) => /coach/i.test(p.role || ''));
+    // Une seule source par info : le coach et l'IGL doivent correspondre à l'effectif affiché.
+    const coachHtml = headCoach ? link.player(headCoach.key, headCoach.id) : !roster.length && team?.coach ? esc(team.coach.split(',')[0]) : '';
+    const iglEntry = team?.igl ? [...starters, ...subs].find((p) => (p.id || '').toLowerCase() === team.igl.toLowerCase()) : null;
+    const iglHtml = iglEntry ? link.player(iglEntry.key, iglEntry.id) : !roster.length && team?.igl ? esc(team.igl) : '';
+
+    let rosterHtml;
     if (starters.length || subs.length) {
-      const keys = [...starters, ...subs].map((p) => p.key).filter(Boolean);
-      const pm = new Map((keys.length ? await api(`mp_players?select=key,handle,role&key=${q(inList(keys))}`) : []).map((p) => [p.key, p]));
-      const iglKey = team?.igl ? team.igl.toLowerCase() : '';
       rosterHtml = `
-        <section>
-          ${title('users', 'Effectif')}
-          <ul class="player-cards">${starters.map((pl) => {
-            const p = pm.get(pl.key);
-            const isIgl = iglKey && (pl.id || '').toLowerCase() === iglKey;
-            const role = /^igl$/i.test(p?.role || '') ? '' : roleFr(p?.role);
-            return `<li><a href="#/joueur/${q(pl.key)}">
-              <span class="pc-flag">${pl.country ? flagOf(ISO[pl.country]) || '' : ''}</span>
-              <strong>${esc(pl.id)}</strong>
-              <span class="pc-sub">${isIgl ? '<span class="tag">IGL</span>' : ''}${esc(role || pl.name || '')}</span></a></li>`;
-          }).join('')}</ul>
-          ${subs.length || staff.length ? `<p class="roster-extra">
-            ${subs.length ? `<span><span class="muted">Remplaçants :</span> ${subs.map((p) => link.player(p.key, p.id)).join(', ')}</span>` : ''}
-            ${staff.length ? `<span><span class="muted">Staff :</span> ${staff.map((p) => `${link.player(p.key, p.id)} <span class="muted">(${esc(STAFF_FR(p.role))})</span>`).join(', ')}</span>` : ''}
-          </p>` : ''}
-        </section>`;
+        <ul class="player-cards">${starters.map((pl) => `
+          <li><a href="#/joueur/${q(pl.key)}">
+            <span class="pc-flag">${pl.country && ISO[pl.country] ? flagOf(ISO[pl.country]) : ''}</span>
+            <strong>${esc(pl.id)}</strong>
+            <span class="pc-sub">${pl === iglEntry ? '<span class="tag">IGL</span>' : ''}${pl.country ? place(pl.country, false) : ''}</span></a></li>`).join('')}</ul>
+        ${subs.length || staff.length ? `<dl class="roster-extra">
+          ${subs.length ? `<div><dt>Remplaçants</dt><dd>${subs.map((p) => link.player(p.key, p.id)).join(', ')}</dd></div>` : ''}
+          ${staff.length ? `<div><dt>Staff</dt><dd>${staff.map((p) => `${link.player(p.key, p.id)} <span class="muted">(${esc(STAFF_FR(p.role))})</span>`).join(', ')}</dd></div>` : ''}
+        </dl>` : ''}`;
     } else {
-      // Pas d'effectif sur la fiche Liquipedia (petites équipes) : composition d'une compétition
-      // très récente si elle existe, clairement datée ; sinon un message simple.
-      const recentComp = withRoster && withRoster.t.start_date && (Date.now() - Date.parse(withRoster.t.start_date)) < 60 * 864e5 ? withRoster : null;
+      const recentComp = sortedParts.find((p) => (p.players || []).length && p.t.start_date && Date.now() - Date.parse(p.t.start_date) < 60 * 864e5);
       rosterHtml = recentComp
-        ? `<section>${title('users', 'Effectif', ` <span class="muted small">(lors de ${esc(recentComp.t.short_name || recentComp.t.name)}, ${fmtDate(recentComp.t.start_date)})</span>`)}
-            <ul class="player-cards">${recentComp.players.filter((pl) => !pl.sub).map((pl) => `<li><a href="#/joueur/${q(pl.key)}"><span class="pc-flag"></span><strong>${esc(pl.id)}</strong><span class="pc-sub"></span></a></li>`).join('')}</ul></section>`
-        : `<section>${title('users', 'Effectif')}<p class="empty small">${team?.roster_at ? 'Effectif non renseigné.' : 'Effectif bientôt disponible.'}</p></section>`;
+        ? `<p class="note">Composition lors de ${link.comp(recentComp.t.page, recentComp.t.name)} (${fmtDate(recentComp.t.start_date)}) :</p>
+           <ul class="player-cards">${recentComp.players.filter((pl) => !pl.sub).map((pl) => `<li><a href="#/joueur/${q(pl.key)}"><span class="pc-flag"></span><strong>${esc(pl.id)}</strong><span class="pc-sub"></span></a></li>`).join('')}</ul>`
+        : `<p class="empty small">${team?.roster_at ? 'Effectif non renseigné.' : 'Effectif bientôt disponible.'}</p>`;
     }
+
+    const next = upcoming.find((m) => m.status === 'upcoming');
+    const nowLive = upcoming.find((m) => m.status === 'live');
+    const nextHtml = nowLive
+      ? `<span class="pulse">En direct</span> contre ${link.team(opponentOf(nowLive, key).key, opponentOf(nowLive, key).name)}`
+      : next?.starts_at ? `Contre ${link.team(opponentOf(next, key).key, opponentOf(next, key).name)}, ${whenText(next.starts_at)}` : '';
 
     view.innerHTML = `
       <header class="page-head">
-        ${logoSrc ? `<span class="logo xl" aria-hidden="true"><img src="${esc(logoSrc)}" alt="" onerror="this.parentNode.remove()"></span>` : ''}
+        <span class="logo xl" data-l="${esc(initials(null, name))}" aria-hidden="true">${logoSrc ? `<img src="${esc(logoSrc)}" alt="" onerror="this.remove()">` : ''}</span>
         <div>
           <p class="crumbs"><a href="#/equipes">${icon('shield')} Équipes</a></p>
           <h1>${esc(name)}</h1>
-          ${chips([
-            ['pin', place(team?.location)],
-            ['globe', team?.region && team.region !== team.location ? place(team.region) : ''],
-            ['whistle', coach ? `Coach : ${esc(coach.id)}` : team?.coach ? `Coach : ${esc(team.coach)}` : ''],
-            ['user', team?.igl ? `IGL : ${esc(team.igl)}` : ''],
-            ['history', team?.disbanded ? 'Dissoute' : ''],
-          ])}
+          ${team?.disbanded ? '<p class="muted">Équipe dissoute</p>' : ''}
         </div>
       </header>
-      ${tiles([
-        stats && ['Bilan récent', `<span class="good">${stats.wins}</span> V - <span class="bad">${stats.losses}</span> D`, 'chart'],
-        stats && stats.matches >= 5 && ['Victoires', pct(stats.win_rate), 'chart'],
-        ['Titres', `<span class="gold-txt">${titles.length}</span>`, 'trophy'],
-        stats && ['Forme', form((stats.form || []).slice(0, 5)) || '-', 'history'],
+      ${brief([
+        ['Pays', place(team?.location)],
+        ['Région', team?.region && team.region !== team.location ? place(team.region) : ''],
+        ['Coach', coachHtml],
+        ['IGL', iglHtml],
+        ['Prochain match', nextHtml],
+        ['Bilan récent', stats ? `<span class="good">${stats.wins} V</span> - <span class="bad">${stats.losses} D</span>` : ''],
+        ['Forme', stats ? form((stats.form || []).slice(0, 5)) : ''],
+        ['Titres', `<span class="big ${titles.length ? 'gold-txt' : ''}">${titles.length}</span>`],
+        ['Finales jouées', `<span class="big">${podiums.length}</span>`],
       ])}
-      ${rosterHtml}
-      ${upcoming.length ? `<section>${title('calendar', 'À venir')}<ol class="matches boxed">${upcoming.map((m) => matchRow(m, { showEvent: true, showDate: true })).join('')}</ol></section>` : ''}
-      ${recent.length ? `<section>${title('history', 'Résultats')}<ol class="matches boxed">${recent.map((m) => matchRow(m, { showEvent: true, showDate: true })).join('')}</ol></section>` : ''}
-      <section>
-        ${title('trophy', 'Palmarès')}
-        ${podiums.length ? `<ol class="rows">${podiums.map((p) => `
+      <section>${title('users', 'Effectif')}${rosterHtml}</section>
+      ${upcoming.length ? `<section>${title('calendar', 'Prochains matchs')}${matchList(upcoming)}</section>` : ''}
+      ${recent.length ? `<section>${title('history', 'Derniers résultats')}${matchList(recent)}</section>` : ''}
+      ${podiums.length ? `<section>${title('trophy', 'Palmarès')}<ol class="rows">${podiums.map((p) => `
           <li>${medal(p.place_min, p.placement)}${tierBadge(p.t)}
             <span class="grow">${link.comp(p.t.page, p.t.name)}</span>
-            <span class="muted small nowrap">${fmtDate(p.t.end_date || p.t.start_date)}</span></li>`).join('')}</ol>` : '<p class="empty small">Pas encore de titre ni de finale.</p>'}
-      </section>
-      ${about(team?.description, team?.page, 'Histoire')}`;
+            <span class="muted small nowrap">${fmtDate(p.t.end_date || p.t.start_date)}</span></li>`).join('')}</ol></section>` : ''}
+      ${lpLink(team?.page)}`;
   }
 
   // ---------------------------------------------------------------- Joueurs
@@ -619,8 +646,8 @@
     const draw = (rows) => {
       $('player-list').innerHTML = rows.length ? `
         <div class="table-wrap"><table class="data">
-          <thead><tr><th scope="col">Joueur</th><th scope="col">Nom</th><th scope="col">Pays</th><th scope="col">Rôle</th></tr></thead>
-          <tbody>${rows.map((p) => `<tr><td>${link.player(p.key, p.handle)}</td><td class="muted">${esc(p.real_name || '')}</td><td>${place(p.country)}</td><td>${esc(roleFr(p.role))}</td></tr>`).join('')}</tbody>
+          <thead><tr><th scope="col">Joueur</th><th scope="col">Nom</th><th scope="col">Pays</th></tr></thead>
+          <tbody>${rows.map((p) => `<tr><td>${link.player(p.key, p.handle)}</td><td class="muted">${esc(p.real_name || '')}</td><td>${place(p.country)}</td></tr>`).join('')}</tbody>
         </table></div>`
         : '<p class="empty">Aucun joueur trouvé.</p>';
     };
@@ -643,51 +670,49 @@
       api(`mp_teams?select=key,name,roster&roster=cs.${q(JSON.stringify([{ key }]))}&limit=3`),
     ]);
     const sorted = parts.filter((x) => x.t).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
-    // Équipe actuelle : celle dont l'effectif actif contient le joueur, sinon sa dernière compétition
-    const nowEntry = (t) => (t.roster || []).find((x) => x.key === key);
-    const teamNow = teamsNow.find((t) => ['player', 'sub', undefined].includes(nowEntry(t)?.kind)) || teamsNow[0];
-    const myEntry = teamNow ? nowEntry(teamNow) : null;
-    const current = teamNow ? { team_key: teamNow.key, team_name: teamNow.name, staffRole: myEntry?.kind === 'staff' ? STAFF_FR(myEntry.role) : myEntry?.kind === 'sub' ? 'remplaçant' : null } : null;
     const handle = p?.handle || sorted[0]?.players.find((x) => x.key === key)?.id || key;
     document.title = `${handle} · Matchpoint`;
+    const entryIn = (t) => (t.roster || []).find((x) => x.key === key);
+    const teamNow = teamsNow.find((t) => ['player', 'sub', undefined].includes(entryIn(t)?.kind)) || teamsNow[0];
+    const me = teamNow ? entryIn(teamNow) : null;
+    const roleNow = me?.kind === 'staff' ? cap(STAFF_FR(me.role)) : me?.kind === 'sub' ? 'Remplaçant' : 'Joueur';
     const podiums = sorted.filter((x) => x.place_min && x.place_min <= 2 && x.t.tier && x.t.tier <= 3);
-    const teamMatches = current
-      ? await api(`mp_matches?or=(team1_key.eq.${q(current.team_key)},team2_key.eq.${q(current.team_key)})&order=starts_at.desc.nullslast&limit=8`)
-      : [];
+    const titlesWon = podiums.filter((x) => x.place_min === 1);
+    let upcoming = [], recent = [];
+    if (teamNow) {
+      const ms = await api(`mp_matches?or=(team1_key.eq.${q(teamNow.key)},team2_key.eq.${q(teamNow.key)})&order=starts_at.desc.nullslast&limit=20`);
+      upcoming = ms.filter((m) => m.status === 'upcoming' || m.status === 'live').reverse();
+      recent = ms.filter((m) => m.status === 'completed').slice(0, 5);
+      await attachTournaments([...upcoming, ...recent]);
+    }
     const statusFr = { Active: 'En activité', Retired: 'Retraité', Inactive: 'Inactif' }[p?.status] || p?.status;
+    const country = p?.country || me?.country;
 
     view.innerHTML = `
       <header class="page-head">
         <div>
           <p class="crumbs"><a href="#/joueurs">${icon('user')} Joueurs</a></p>
           <h1>${esc(handle)}</h1>
-          ${chips([
-            ['user', esc(p?.real_name)],
-            ['pin', place(p?.country)],
-            ['shield', current ? `${link.team(current.team_key, current.team_name)}${current.staffRole ? ` <span class="muted">(${esc(current.staffRole)})</span>` : ''}` : 'Sans équipe'],
-            ['swords', esc(roleFr(p?.role))],
-            ['history', esc(statusFr)],
-          ])}
         </div>
       </header>
-      ${!sorted.length ? '' : tiles([
-        ['Titres', `<span class="gold-txt">${podiums.filter((x) => x.place_min === 1).length}</span>`, 'trophy'],
-        ['Finales', String(podiums.length), 'trophy'],
-        ['Compétitions', String(sorted.length), 'calendar'],
-        p?.agents?.length && ['Agents', esc(p.agents.slice(0, 3).join(', ')), 'user'],
+      ${brief([
+        ['Nom', esc(p?.real_name || me?.name)],
+        ['Pays', place(country)],
+        ['Équipe', teamNow ? `${link.team(teamNow.key, teamNow.name)} <span class="muted">(${esc(roleNow)})</span>` : 'Sans équipe'],
+        ['Statut', !teamNow && statusFr ? esc(statusFr) : ''],
+        ['Titres', `<span class="big ${titlesWon.length ? 'gold-txt' : ''}">${titlesWon.length}</span>`],
+        ['Compétitions jouées', `<span class="big">${sorted.length}</span>`],
       ])}
-      ${teamMatches.length ? `<section>${title('swords', `Matchs de ${esc(current.team_name)}`)}<ol class="matches boxed">${teamMatches.map((m) => matchRow(m, { showEvent: true, showDate: true })).join('')}</ol></section>` : ''}
-      <section>
-        ${title('trophy', 'Palmarès')}
-        ${podiums.length ? `<ol class="rows">${podiums.map((x) => `
+      ${upcoming.length ? `<section>${title('calendar', `Prochains matchs de ${esc(teamNow.name)}`)}${matchList(upcoming)}</section>` : ''}
+      ${recent.length ? `<section>${title('history', `Derniers résultats de ${esc(teamNow.name)}`)}${matchList(recent)}</section>` : ''}
+      ${podiums.length ? `<section>${title('trophy', 'Palmarès')}<ol class="rows">${podiums.map((x) => `
           <li>${medal(x.place_min, x.placement)}${tierBadge(x.t)}
             <span class="grow">${link.comp(x.t.page, x.t.name)}<span class="sub">avec ${esc(x.team_name)}</span></span>
-            <span class="muted small nowrap">${fmtDate(x.t.end_date || x.t.start_date)}</span></li>`).join('')}</ol>` : '<p class="empty small">Pas encore de titre ni de finale.</p>'}
-      </section>
+            <span class="muted small nowrap">${fmtDate(x.t.end_date || x.t.start_date)}</span></li>`).join('')}</ol></section>` : ''}
       ${sorted.length ? `<section>${title('history', 'Parcours')}<ol class="rows">${sorted.slice(0, 25).map((x) => `
-        <li>${tierBadge(x.t)}<span class="grow">${link.comp(x.t.page, x.t.name)}<span class="sub">${esc(x.team_name)}</span></span>
+        <li>${tierBadge(x.t)}<span class="grow">${link.comp(x.t.page, x.t.name)}<span class="sub">avec ${esc(x.team_name)}</span></span>
           <span class="muted small nowrap">${fmtDate(x.t.start_date)}</span></li>`).join('')}</ol></section>` : ''}
-      ${about(p?.description, p?.page, 'Biographie')}`;
+      ${lpLink(p?.page)}`;
   }
 
   // ---------------------------------------------------------------- Routeur
