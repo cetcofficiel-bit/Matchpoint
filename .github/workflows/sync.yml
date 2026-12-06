@@ -2,12 +2,8 @@ name: Synchro des matchs
 
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'   # toutes les 15 minutes
+    - cron: '17 * * * *'   # une fois par heure
   workflow_dispatch:
-    inputs:
-      past_pages:
-        description: "Pages de résultats à relire (100 matchs par page)"
-        default: '2'
 
 concurrency:
   group: sync
@@ -25,6 +21,5 @@ jobs:
       - name: Récupérer les matchs et les envoyer dans Supabase
         run: node collector/sync.mjs
         env:
-          PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
           MP_SYNC_TOKEN: ${{ secrets.MP_SYNC_TOKEN }}
-          PAST_PAGES: ${{ inputs.past_pages || '2' }}
+          PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}

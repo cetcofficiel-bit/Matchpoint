@@ -5,11 +5,13 @@ Site de fans gratuit et sans but lucratif qui regroupe la scène e-sport Valoran
 ## Comment ça marche
 
 ```
-PandaScore (API)  →  collecteur GitHub Actions (toutes les 15 min)  →  Supabase  →  site (GitHub Pages)
+Liquipedia (API wiki) + PandaScore (logos, streams)  →  collecteur GitHub Actions (1 fois/heure)  →  Supabase  →  site (GitHub Pages)
 ```
 
-- `collector/sync.mjs` : récupère les matchs sur PandaScore et les envoie à Supabase via la fonction `mp_ingest`, protégée par un jeton.
-- `.github/workflows/sync.yml` : lance le collecteur toutes les 15 minutes (et à la demande depuis l'onglet Actions).
+- `collector/liquipedia.mjs` : lit tous les matchs (à venir, en cours, terminés récemment, toutes compétitions) en **une seule** requête à l'API wiki de Liquipedia, sans clé. On respecte leurs règles : User-Agent qui identifie le projet, gzip, une requête par heure (la limite est d'une toutes les 30 s).
+- `collector/pandascore.mjs` : optionnel, ajoute logos d'équipes et liens de stream.
+- `collector/sync.mjs` : assemble le tout et l'envoie à Supabase via `mp_ingest`, protégée par un jeton.
+- `.github/workflows/sync.yml` : lance le collecteur une fois par heure (et à la demande depuis l'onglet Actions).
 - `index.html` + `assets/` : le site, sans build ni dépendance. Il ne lit que Supabase, jamais les sources directement.
 
 ## Base de données (projet Supabase `valo-team`)
@@ -26,15 +28,14 @@ Les tables sont préfixées `mp_` pour ne pas se mélanger avec l'appli d'équip
 
 ## Mise en route
 
-1. Créer un compte gratuit sur [PandaScore](https://app.pandascore.co/signup) et copier le jeton d'API.
-2. Dans le dépôt GitHub : **Settings > Secrets and variables > Actions > New repository secret**
-   - `PANDASCORE_TOKEN` : le jeton PandaScore
-   - `MP_SYNC_TOKEN` : le jeton du collecteur
-3. **Actions > Synchro des matchs > Run workflow** avec `past_pages` à 10 pour remplir l'historique la première fois.
+1. Dans le dépôt GitHub : **Settings > Secrets and variables > Actions > New repository secret**
+   - `MP_SYNC_TOKEN` : le jeton du collecteur (obligatoire)
+   - `PANDASCORE_TOKEN` : jeton PandaScore gratuit (optionnel, pour les logos et streams)
+2. **Actions > Synchro des matchs > Run workflow** pour lancer une première synchro.
 4. **Settings > Pages** : source « Deploy from a branch », branche `main`, dossier `/ (root)`.
 
 À savoir : GitHub met en pause les tâches planifiées d'un dépôt public après 60 jours sans commit. Un simple commit les relance.
 
 ## Mentions
 
-Matchpoint a été créé dans le cadre de la politique « Legal Jibber Jabber » de Riot Games, en utilisant des éléments appartenant à Riot Games. Riot Games ne soutient ni ne sponsorise ce projet. Données de matchs fournies par PandaScore.
+Matchpoint a été créé dans le cadre de la politique « Legal Jibber Jabber » de Riot Games, en utilisant des éléments appartenant à Riot Games. Riot Games ne soutient ni ne sponsorise ce projet. Matchs issus de Liquipedia (CC BY-SA 3.0), logos et streams fournis par PandaScore.
