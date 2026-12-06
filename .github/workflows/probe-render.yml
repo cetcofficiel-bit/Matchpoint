@@ -6,6 +6,9 @@ on:
       wikitext:
         description: "Wikitext à rendre"
         default: '{{:Match:ID_2XQaRKnorv_R02-M001}}'
+      marks:
+        description: "Classes à extraire, séparées par |"
+        default: 'match-bm-players-player|match-bm-game-summary|data-tab|match-bm-match-header'
 
 jobs:
   probe:
@@ -19,3 +22,4 @@ jobs:
       - run: node collector/probe-render.mjs
         env:
           PROBE_WIKITEXT: ${{ inputs.wikitext }}
+          PROBE_MARKS: ${{ inputs.marks }}

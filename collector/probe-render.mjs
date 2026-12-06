@@ -1,12 +1,11 @@
-// Outil de dev : structure du RENDU d'un wikitext (classes, tableaux, extraits de lignes).
+// Outil de dev : extraits bruts d'un rendu Liquipedia autour de classes données.
 import { parse } from './palmares.mjs';
 const wt = process.env.PROBE_WIKITEXT || '{{:Match:ID_2XQaRKnorv_R02-M001}}';
+const marks = (process.env.PROBE_MARKS || 'match-bm-players-player|match-bm-game-summary|data-tab|match-bm-match-header').split('|');
 const html = (await parse(wt)).replace(/&#95;/g, '_');
-const strip = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim();
 console.log('Taille :', html.length);
-const counts = {};
-for (const m of html.matchAll(/class="([^"]+)"/g)) for (const c of m[1].split(/\s+/)) counts[c] = (counts[c] || 0) + 1;
-console.log('Classes :', Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 70).map(([k, v]) => `${k}=${v}`).join(' '));
-const rows = html.split(/<tr\b/i).slice(1, 18).map((r) => r.split(/<t[dh]\b/i).slice(1).map((c) => strip(c.slice(c.indexOf('>') + 1)).slice(0, 25)).join(' ¦ '));
-console.log('Lignes :\n' + rows.join('\n'));
-console.log('Texte :', strip(html).slice(0, 1500));
+for (const m of marks) {
+  const i = html.indexOf(m);
+  console.log(`\n=== ${m} (${html.split(m).length - 1} fois) @${i}`);
+  if (i >= 0) console.log(html.slice(Math.max(0, i - 300), i + 2600).replace(/\s+/g, ' '));
+}
