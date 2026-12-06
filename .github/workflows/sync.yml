@@ -20,7 +20,7 @@ on:
         default: '4'
       details:
         description: "Lots de 4 matchs dont on lit maps et stats"
-        default: '4'
+        default: '6'
 
 concurrency:
   group: sync
@@ -44,5 +44,5 @@ jobs:
           LP_BUDGET: ${{ inputs.budget || '60' }}
           LP_ROSTER_PARSES: ${{ inputs.rosters || '6' }}
           LP_BACKFILL_PARSES: ${{ inputs.history || '4' }}
-          LP_DETAIL_PARSES: ${{ inputs.details || '4' }}
+          LP_DETAIL_PARSES: ${{ inputs.details || '6' }}
           LP_MODE: ${{ github.event.schedule == '2,32,47 * * * *' && 'matches' || 'full' }}

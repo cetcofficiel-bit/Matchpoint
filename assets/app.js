@@ -24,7 +24,9 @@
   const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const shortDay = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   const dateFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
-  const usd = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const usdFull = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 });
+  const usdShort = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', notation: 'compact', maximumSignificantDigits: 3 });
+  const usd = { format: (v) => (v >= 100000 ? usdShort : usdFull).format(v) };
   const todayISO = () => new Date().toISOString().slice(0, 10);
   const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const fmtDate = (iso) => (iso ? dateFmt.format(new Date(`${iso.slice(0, 10)}T12:00:00`)) : '');
@@ -397,7 +399,7 @@
         tbl.set(k, r);
       }
     }
-    return [...groups].filter(([, t]) => t.size >= 3).map(([g, t]) => {
+    return [...groups].filter(([, t]) => t.size >= 3).sort((a, b) => a[0].localeCompare(b[0], 'fr', { numeric: true })).map(([g, t]) => {
       const rows = [...t.values()].sort((a, b) => b.w - a.w || a.l - b.l || (b.mw - b.ml) - (a.mw - a.ml));
       return `<div class="table-card"><h3>${esc(stageFr(g))}</h3><table class="std">
         <thead><tr><th>#</th><th>Équipe</th><th>V</th><th>D</th><th>Maps</th></tr></thead>
@@ -405,40 +407,68 @@
           <td class="good">${r.w}</td><td class="bad">${r.l}</td><td>${r.mw}-${r.ml}</td></tr>`).join('')}</tbody></table></div>`;
     }).join('');
   }
-  // Brackets : identifiants Liquipedia « <bracket>_R<tour>-M<match> »
+  // Brackets : identifiants Liquipedia « <bracket>_R<tour>-M<match> ».
+  // Double élimination : un match est « tableau bas » si une des équipes a déjà perdu dans ce bracket.
+  const ROUND_FR = { 2: 'Demi-finales', 4: 'Quarts de finale', 8: 'Huitièmes de finale' };
+  function bmCard(m) {
+    const row = (n) => {
+      const won = m.status === 'completed' && m.winner === n, lost = m.status === 'completed' && m.winner && m.winner !== n;
+      return `<div class="r${won ? ' w' : ''}${lost ? ' l' : ''}">${teamLogo(m, n, 's')}<span class="n">${esc(teamName(m, n))}</span><span class="sc">${m[`score${n}`] ?? ''}</span></div>`;
+    };
+    return `<a class="bm${m.status === 'live' ? ' is-live' : ''}" href="#/match/${q(m.id)}">${row(1)}${row(2)}</a>`;
+  }
+  function columns(rounds, kind) {
+    // rounds : [[numéro, matchs]] déjà triés
+    return `<div class="bracket">${rounds.map(([, ms], i) => {
+      const next = rounds[i + 1]?.[1];
+      const last = i === rounds.length - 1;
+      const label = kind === 'lower' ? (last ? 'Finale basse' : `Tour ${i + 1}`)
+        : last && ms.length === 1 ? (kind === 'upper' ? 'Finale haute' : 'Finale')
+        : next && next.length * 2 === ms.length && ROUND_FR[ms.length] ? ROUND_FR[ms.length] : `Tour ${i + 1}`;
+      return `<div class="round"><h4>${esc(label)}</h4><div class="round-ms">${ms.map(bmCard).join('')}</div></div>`;
+    }).join('')}</div>`;
+  }
   function bracketsFrom(matches) {
     const brackets = new Map();
     for (const m of matches) {
       const r = m.id.match(/^lp:(.+)_R(\d+)-M(\d+)$/);
       if (!r) continue;
-      const [, bid, round, idx] = r;
-      if (!brackets.has(bid)) brackets.set(bid, new Map());
-      const b = brackets.get(bid);
-      if (!b.has(+round)) b.set(+round, []);
-      b.get(+round).push({ ...m, _idx: +idx });
+      if (!brackets.has(r[1])) brackets.set(r[1], []);
+      brackets.get(r[1]).push({ ...m, _round: +r[2], _idx: +r[3] });
     }
-    const ROUND_FR = { 2: 'Demi-finales', 4: 'Quarts de finale', 8: 'Huitièmes de finale' };
-    return [...brackets.values()].filter((b) => [...b.values()].flat().length >= 3).map((b) => {
-      const rounds = [...b.keys()].sort((x, y) => x - y);
-      const all = [...b.values()].flat();
-      // Titre : la phase commune (Groupe A, Phase finale…)
+    return [...brackets.values()].filter((all) => all.length >= 3).map((all) => {
       const names = new Map();
       for (const m of all) if (m.serie_name) names.set(m.serie_name, (names.get(m.serie_name) || 0) + 1);
       const title = [...names].sort((x, y) => y[1] - x[1])[0]?.[0];
-      const cols = rounds.map((rn, i) => {
-        const ms = b.get(rn).sort((x, y) => x._idx - y._idx);
-        const next = b.get(rounds[i + 1]);
-        const label = i === rounds.length - 1 && ms.length === 1 ? 'Finale'
-          : next && next.length * 2 === ms.length && ROUND_FR[ms.length] ? ROUND_FR[ms.length] : `Tour ${i + 1}`;
-        return `<div class="round"><h4>${esc(label)}</h4><div class="round-ms">${ms.map((m) => {
-          const row = (n) => {
-            const won = m.status === 'completed' && m.winner === n, lost = m.status === 'completed' && m.winner && m.winner !== n;
-            return `<div class="r${won ? ' w' : ''}${lost ? ' l' : ''}">${teamLogo(m, n, 's')}<span class="n">${esc(teamName(m, n))}</span><span class="sc">${m[`score${n}`] ?? ''}</span></div>`;
-          };
-          return `<a class="bm${m.status === 'live' ? ' is-live' : ''}" href="#/match/${q(m.id)}">${row(1)}${row(2)}</a>`;
-        }).join('')}</div></div>`;
-      }).join('');
-      return `${title ? `<h3 class="day-h">${esc(stageFr(title))}</h3>` : ''}<div class="bracket">${cols}</div>`;
+      const maxRound = Math.max(...all.map((m) => m._round));
+      const lastMs = all.filter((m) => m._round === maxRound);
+      const grandFinal = lastMs.length === 1 ? lastMs[0] : null;
+      // Première défaite de chaque équipe dans ce bracket
+      const lostAt = new Map();
+      for (const m of all) {
+        if (m.status !== 'completed' || !m.winner || !m.starts_at) continue;
+        const loser = m[`team${m.winner === 1 ? 2 : 1}_key`];
+        if (loser && (!lostAt.has(loser) || m.starts_at < lostAt.get(loser))) lostAt.set(loser, m.starts_at);
+      }
+      const isLower = (m) => m !== grandFinal && m.starts_at && [m.team1_key, m.team2_key].some((k) => k && lostAt.has(k) && lostAt.get(k) < m.starts_at);
+      const group = (ms) => {
+        const by = new Map();
+        for (const m of ms) { if (!by.has(m._round)) by.set(m._round, []); by.get(m._round).push(m); }
+        return [...by].sort((a, b) => a[0] - b[0]).map(([rn, list]) => [rn, list.sort((x, y) => x._idx - y._idx)]);
+      };
+      const lower = all.filter(isLower);
+      const head = title ? `<h3 class="day-h">${esc(stageFr(title))}</h3>` : '';
+      // Simple élimination (avec éventuelle petite finale)
+      if (lower.length <= 1) {
+        const third = lower.length === 1 && lower[0]._round === maxRound ? lower[0] : null;
+        const main = all.filter((m) => m !== third);
+        return `${head}${columns(group(main), 'single')}${third ? `<h4 class="sub-h">Petite finale</h4><div class="bracket"><div class="round"><div class="round-ms">${bmCard(third)}</div></div></div>` : ''}`;
+      }
+      const upper = all.filter((m) => m !== grandFinal && !isLower(m));
+      return `${head}
+        <h4 class="sub-h">Tableau haut</h4>${columns(group(upper), 'upper')}
+        <h4 class="sub-h">Tableau bas</h4>${columns(group(lower), 'lower')}
+        ${grandFinal ? `<h4 class="sub-h gold">${icon('trophy')} Grande finale</h4><div class="bracket"><div class="round"><div class="round-ms">${bmCard(grandFinal)}</div></div></div>` : ''}`;
     }).join('');
   }
 

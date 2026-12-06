@@ -222,6 +222,8 @@ table.std { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-vari
 .bracket .round { flex: 0 0 min(13rem, calc(50% - 0.45rem)); display: flex; flex-direction: column; }
 .bracket .round-ms { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 0.6rem; }
 .bracket .round h4 { margin: 0 0 0.6rem; font: 600 0.8rem/1 var(--display); color: var(--muted); letter-spacing: 0.04em; }
+.sub-h { margin: 1rem 0 0.6rem; font: 600 0.9rem/1.2 var(--display); color: var(--text); display: flex; align-items: center; gap: 0.4rem; }
+.sub-h.gold { color: var(--gold); }
 .bm { display: block; background: var(--card); border-radius: 10px; overflow: hidden; }
 .bm:hover { background: var(--card-2); }
 .bm .r { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; font-size: 0.85rem; }
