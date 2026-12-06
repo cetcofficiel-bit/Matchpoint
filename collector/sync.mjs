@@ -1,15 +1,20 @@
 // Collecteur Matchpoint, lancé une fois par heure par GitHub Actions.
-//  1. Liquipedia : tous les matchs (à venir, en cours, terminés récemment), toutes compétitions.
-//  2. PandaScore (optionnel) : ajoute logos d'équipes et liens de stream.
-//  3. Envoi dans Supabase via mp_ingest, protégé par MP_SYNC_TOKEN.
+//  1. Liquipedia : tous les matchs (à venir, en cours, terminés récemment).
+//  2. Liquipedia : fiches compétitions, équipes, joueurs (par lots, avec un budget de requêtes).
+//  3. PandaScore (optionnel) : logos d'équipes et liens de stream.
+//  4. Envoi dans Supabase, protégé par MP_SYNC_TOKEN.
 // Aucune dépendance : Node 18+ suffit.
 
 import { SUPABASE_URL, SUPABASE_KEY } from './config.mjs';
 import { fetchLiquipediaHtml, parseCards } from './liquipedia.mjs';
-import { loadPandascoreExtras, enrich } from './pandascore.mjs';
+import { loadPandascoreExtras, enrich, normName } from './pandascore.mjs';
+import { fetchPages, categoryMembers, parseTournament, parseTeam, parsePlayer, requestsMade } from './entities.mjs';
+import { keyOf } from './wikitext.mjs';
 
 const MP_SYNC_TOKEN = process.env.MP_SYNC_TOKEN;
 const PANDASCORE_TOKEN = process.env.PANDASCORE_TOKEN;
+const BUDGET = Number(process.env.LP_BUDGET || 30); // requêtes « query » Liquipedia par passage (≈ 1 min)
+const HOUR = 3600e3, DAY = 24 * HOUR;
 
 function fail(msg) {
   console.error(`✖ ${msg}`);
@@ -17,60 +22,176 @@ function fail(msg) {
 }
 if (!MP_SYNC_TOKEN) fail('Le secret MP_SYNC_TOKEN est manquant (Settings > Secrets and variables > Actions).');
 
+// ---------- Supabase ----------
+async function rpc(fn, body) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_token: MP_SYNC_TOKEN, ...body }),
+  });
+  if (!res.ok) fail(`Supabase refuse ${fn} (HTTP ${res.status}) : ${await res.text()}`);
+  return res.json();
+}
+async function selectAll(path) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      headers: { apikey: SUPABASE_KEY, Range: `${from}-${from + 999}`, 'Range-Unit': 'items' },
+    });
+    if (!res.ok) fail(`Lecture Supabase impossible (${path}) : HTTP ${res.status}`);
+    const rows = await res.json();
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+// ---------- 1. Matchs ----------
 let html;
 try {
   html = await fetchLiquipediaHtml();
 } catch (e) {
   fail(e.message);
 }
-
 const recentAt = html.indexOf('id="mp-recent"');
 const upcomingRows = parseCards(recentAt > 0 ? html.slice(0, recentAt) : html);
 const recentRows = recentAt > 0 ? parseCards(html.slice(recentAt)) : [];
-const byId = new Map();
-for (const r of [...recentRows, ...upcomingRows]) byId.set(r.id, r);
-const rows = [...byId.values()];
-
-// Garde-fou : si Liquipedia change sa mise en page, on n'efface rien et on le signale.
 if (upcomingRows.length === 0 && recentRows.length === 0) {
-  // Diagnostic : uniquement la structure (balises et classes), sans le texte.
-  const counts = new Map();
-  for (const m of html.matchAll(/class="([^"]+)"/g)) {
-    for (const c of m[1].split(/\s+/)) if (/match|ticker|team|opponent|timer/i.test(c)) counts.set(c, (counts.get(c) || 0) + 1);
-  }
-  console.log('Classes trouvées :', [...counts].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([c, n]) => `${c}=${n}`).join(' '));
-  const first = html.search(/class="[^"]*(match|ticker)/i);
-  const skeleton = html.slice(Math.max(0, first - 200), first + 4000)
-    .replace(/>[^<]+</g, '><')
-    .replace(/\s(href|src|srcset|title|alt|style|width|height|decoding|loading)="[^"]*"/g, '');
-  console.log('Structure :', skeleton);
   fail(`Aucun match lu dans la réponse de Liquipedia (${html.length} caractères). La mise en page a peut-être changé.`);
 }
+const byId = new Map();
+for (const r of [...recentRows, ...upcomingRows]) byId.set(r.id, r);
+const matches = [...byId.values()];
 
 const extras = await loadPandascoreExtras(PANDASCORE_TOKEN);
-const withLogos = enrich(rows, extras);
-for (const r of rows) delete r.source_path;
+const withLogos = enrich(matches, extras);
 
 const stats = {
   source: 'liquipedia',
-  live: rows.filter((r) => r.status === 'live').length,
-  upcoming: rows.filter((r) => r.status === 'upcoming').length,
-  completed: rows.filter((r) => r.status === 'completed').length,
+  live: matches.filter((r) => r.status === 'live').length,
+  upcoming: matches.filter((r) => r.status === 'upcoming').length,
+  completed: matches.filter((r) => r.status === 'completed').length,
   with_logos: withLogos,
 };
 
-// Un seul envoi : la liste « à venir » est complète, donc on peut retirer
-// les anciens matchs Liquipedia à venir qui n'y figurent plus.
-const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/mp_ingest`, {
-  method: 'POST',
-  headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    p_token: MP_SYNC_TOKEN,
-    p_matches: rows,
-    p_stats: stats,
-    p_prune_prefix: upcomingRows.length > 0 ? 'lp:' : null,
-  }),
+// ---------- 2. Fiches : que faut-il (re)lire ? ----------
+const now = Date.now();
+const [tState, teamState, playerState, partState] = await Promise.all([
+  selectAll('mp_tournaments?select=page,fetched_at,end_date,start_date'),
+  selectAll('mp_teams?select=key,fetched_at'),
+  selectAll('mp_players?select=key,fetched_at'),
+  selectAll('mp_participations?select=team_key,team_page,players,tournament_page'),
+]);
+const tFetched = new Map(tState.map((t) => [t.page, t]));
+const teamFetched = new Map(teamState.map((t) => [t.key, Date.parse(t.fetched_at)]));
+const playerFetched = new Map(playerState.map((p) => [p.key, Date.parse(p.fetched_at)]));
+
+// Compétitions : en cours (vues dans les matchs) toutes les 6 h ; les autres une seule fois,
+// puis tous les 30 jours si elles ne sont pas terminées.
+const tournamentQueue = [];
+const tickerTournaments = [...new Set(matches.map((m) => m.tournament_page).filter(Boolean))];
+for (const page of tickerTournaments) {
+  const s = tFetched.get(page);
+  if (!s || now - Date.parse(s.fetched_at) > 6 * HOUR) tournamentQueue.push(page);
+}
+// Historique (palmarès) : compétitions S, A et B, découvertes une fois par jour.
+if (new Date().getUTCHours() === 4 || tState.length < 100) {
+  for (const cat of ['S-Tier Tournaments', 'A-Tier Tournaments', 'B-Tier Tournaments']) {
+    try {
+      const pages = await categoryMembers(cat, 4000);
+      for (const page of pages.reverse()) if (!tFetched.has(page) && !tournamentQueue.includes(page)) tournamentQueue.push(page);
+    } catch (e) {
+      console.warn(`Catégorie ${cat} illisible : ${e.message}`);
+    }
+  }
+}
+
+// Équipes : celles des matchs et des compétitions, relues tous les 3 jours.
+const teamPages = new Map(); // key → titre de page
+for (const m of matches) {
+  if (m.team1_key && m.team1_page) teamPages.set(m.team1_key, m.team1_page);
+  if (m.team2_key && m.team2_page) teamPages.set(m.team2_key, m.team2_page);
+}
+for (const p of partState) if (p.team_key && p.team_page && !teamPages.has(p.team_key)) teamPages.set(p.team_key, p.team_page);
+const teamQueue = [...teamPages].filter(([k]) => !teamFetched.has(k) || now - teamFetched.get(k) > 3 * DAY);
+// les équipes des matchs à venir d'abord
+const soon = new Set(matches.filter((m) => m.status !== 'completed').flatMap((m) => [m.team1_key, m.team2_key]));
+teamQueue.sort((a, b) => soon.has(b[0]) - soon.has(a[0]));
+
+// Joueurs : ceux des effectifs connus, relus tous les 7 jours.
+const playerPages = new Map();
+for (const p of partState) for (const pl of p.players || []) if (pl.key && pl.page) playerPages.set(pl.key, pl.page);
+const playerQueue = [...playerPages].filter(([k]) => !playerFetched.has(k) || now - playerFetched.get(k) > 7 * DAY);
+
+// ---------- 3. Lecture par lots de 50 ----------
+const logoByName = extras?.logos;
+const out = { tournaments: [], participations: [], teams: [], players: [] };
+const batches = [];
+const chunk = (arr, kind) => { for (let i = 0; i < arr.length; i += 50) batches.push({ kind, items: arr.slice(i, i + 50) }); };
+chunk(tournamentQueue.slice(0, 50 * 6), 'tournament');           // compétitions en premier
+chunk(teamQueue.filter(([k]) => soon.has(k)), 'team');            // puis équipes des prochains matchs
+chunk(tournamentQueue.slice(50 * 6), 'tournament');
+chunk(teamQueue.filter(([k]) => !soon.has(k)), 'team');
+chunk(playerQueue, 'player');
+
+let errors = 0;
+for (const b of batches) {
+  if (requestsMade >= BUDGET) break;
+  const titles = b.kind === 'tournament' ? b.items : b.items.map(([, page]) => page);
+  let pages;
+  try {
+    pages = await fetchPages(titles);
+  } catch (e) {
+    console.warn(`Lot ${b.kind} ignoré : ${e.message}`);
+    if (/429/.test(e.message)) break;
+    errors++;
+    continue;
+  }
+  if (b.kind === 'tournament') {
+    for (const page of b.items) {
+      const p = pages.get(page);
+      const parsed = p && !p.missing ? parseTournament(page, p.wt) : null;
+      // Page absente ou sans infobox : on la note quand même pour ne pas la relire à chaque heure.
+      out.tournaments.push(parsed?.tournament || { page, name: page.split('/').pop(), fetched_at: new Date().toISOString() });
+      if (parsed) out.participations.push(...parsed.participations);
+    }
+  } else if (b.kind === 'team') {
+    for (const [key, page] of b.items) {
+      const p = pages.get(page);
+      const team = p && !p.missing ? parseTeam(p.title, p.wt) : null;
+      const row = team || { key, page, name: page, fetched_at: new Date().toISOString() };
+      row.key = key;
+      row.logo = logoByName?.get(normName(row.name)) || logoByName?.get(normName(page)) || null;
+      out.teams.push(row);
+    }
+  } else {
+    for (const [key, page] of b.items) {
+      const p = pages.get(page);
+      const player = p && !p.missing ? parsePlayer(p.title, p.wt) : null;
+      const row = player || { key, page, handle: page, fetched_at: new Date().toISOString() };
+      row.key = key;
+      out.players.push(row);
+    }
+  }
+}
+
+// ---------- 4. Envoi ----------
+for (const kind of ['tournaments', 'participations', 'teams', 'players']) {
+  for (let i = 0; i < out[kind].length; i += 500) {
+    await rpc('mp_ingest_entities', { p_kind: kind, p_rows: out[kind].slice(i, i + 500) });
+  }
+}
+stats.fiches = {
+  requetes: requestsMade,
+  competitions: out.tournaments.length, participations: out.participations.length,
+  equipes: out.teams.length, joueurs: out.players.length,
+  en_attente: { competitions: Math.max(0, tournamentQueue.length - out.tournaments.length), equipes: Math.max(0, teamQueue.length - out.teams.length), joueurs: Math.max(0, playerQueue.length - out.players.length) },
+  erreurs: errors,
+};
+
+const total = await rpc('mp_ingest', {
+  p_matches: matches,
+  p_stats: stats,
+  p_prune_prefix: upcomingRows.length > 0 ? 'lp:' : null,
 });
-if (!res.ok) fail(`Supabase refuse l'envoi (HTTP ${res.status}) : ${await res.text()}`);
-const total = await res.json();
-console.log(`✔ ${total} matchs envoyés (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed}, avec logos ${withLogos})`);
+console.log(`✔ ${total} matchs (live ${stats.live}, à venir ${stats.upcoming}, terminés ${stats.completed})`);
+console.log(`✔ Fiches : ${JSON.stringify(stats.fiches)}`);

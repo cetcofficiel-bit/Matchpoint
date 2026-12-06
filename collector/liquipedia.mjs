@@ -1,3 +1,5 @@
+import { keyOf } from './wikitext.mjs';
+
 // Lecture des matchs Valorant sur Liquipedia, via leur API wiki publique.
 // Règles de Liquipedia : User-Agent qui identifie le projet, gzip, et au plus
 // une requête « parse » toutes les 30 secondes. On en fait UNE par heure.
@@ -81,8 +83,18 @@ function inner(html, cls) {
   return html.slice(m.index + m[0].length);
 }
 
+/** « /valorant/Team_Heretics » ou lien rouge « index.php?title=X&redlink=1 » → titre de page. */
+export function pageFromHref(href) {
+  if (!href) return null;
+  const h = decode(href);
+  let t = h.match(/[?&]title=([^&#]+)/)?.[1] || h.match(/^\/valorant\/([^?#]+)/)?.[1];
+  if (!t) return null;
+  try { t = decodeURIComponent(t); } catch {}
+  return t.replace(/_/g, ' ').trim() || null;
+}
+
 function parseOpponent(seg) {
-  if (!seg) return { name: null, short: null, score: null, winner: false };
+  if (!seg) return { name: null, short: null, score: null, winner: false, page: null };
   const winner = /^\s*winner\b/.test(seg.cls || '');
   const html = seg.html;
   const full = inner(html, 'team-name');
@@ -94,7 +106,9 @@ function parseOpponent(seg) {
   const scoreTxt = text(inner(html, 'match-ticker-card__opponent-score'));
   const score = /^\d+$/.test(scoreTxt) ? Number(scoreTxt) : null;
   const shortName = name ? text(short) || null : null;
-  return { name, short: shortName, score, winner };
+  const nameBlock = inner(html, 'name') || '';
+  const page = name ? pageFromHref(nameBlock.match(/href="([^"]+)"/)?.[1]) : null;
+  return { name, short: shortName, score, winner, page };
 }
 
 function hash(s) {
@@ -165,7 +179,9 @@ export function parseCards(html, nowMs = Date.now()) {
       tournament_name: null,
       tier: highlighted ? 's' : null,
       stream_url: null,
-      source_path: tourHref, // pour le débogage local, retiré avant l'envoi
+      tournament_page: pageFromHref(tourHref),
+      team1_key: keyOf(o1.page || o1.name), team2_key: keyOf(o2.page || o2.name),
+      team1_page: o1.page, team2_page: o2.page,
     });
   }
   return rows;
