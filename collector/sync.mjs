@@ -45,8 +45,8 @@ const STATUS = {
   not_started: 'upcoming',
   running: 'live',
   finished: 'completed',
-  canceled: 'canceled',
   postponed: 'postponed',
+  // Les matchs annulés ne sont pas gardés.
 };
 
 function pickStream(streams = []) {
@@ -110,7 +110,8 @@ for (let page = 1; page <= 2; page++) {
   if (batch.length < 100) break;
 }
 for (let page = 1; page <= PAST_PAGES; page++) {
-  const batch = await pandascore('past', { sort: '-begin_at', page });
+  // Uniquement les matchs terminés : sinon les matchs annulés (sans date) passent devant les vrais résultats.
+  const batch = await pandascore('past', { 'filter[status]': 'finished', sort: '-begin_at', page });
   raw.push(...batch);
   if (batch.length < 100) break;
 }
