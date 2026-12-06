@@ -21,7 +21,7 @@ function parsePlayers(area) {
   return blocks.map((b) => {
     const nameBlock = b.match(/match-bm-players-player-name">([\s\S]*?)<\/div>/)?.[1] || '';
     const a = nameBlock.match(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
-    const id = txt(a?.[2]) || txt(nameBlock.replace(/<i>[\s\S]*?<\/i>/g, ''));
+    const id = (txt(a?.[2]) || txt(nameBlock.replace(/<i>[\s\S]*?<\/i>/g, ''))).replace(/\s*\([^)]*\)$/, '');
     const page = pageFromHref(a?.[1]) || id;
     const charBlock = b.split('match-bm-players-player-stats-container')[0];
     const agents = [...new Set([...charBlock.matchAll(/<img\b[^>]*alt="([^"]+)"/g)].map((m) => decode(m[1])))];

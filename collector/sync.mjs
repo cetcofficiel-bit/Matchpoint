@@ -106,8 +106,11 @@ for (const m of matches) {
   m.comp_page = t?.page || m.tournament_page || null;
   m.tier = t?.tier_label || null;
   m.region = t?.region || null;
-  const official = OFFICIAL.test(`${t?.name || ''} ${m.league_name || ''} ${m.tournament_page || ''}`);
-  m.featured = !!(official || (t?.tier && t.tier <= 2) || big.has(m.team1_key) || big.has(m.team2_key));
+  const label = `${t?.name || ''} ${m.league_name || ''} ${m.tournament_page || ''}`;
+  const official = OFFICIAL.test(label);
+  // Les qualifications ouvertes/fermées de niveau B et moins sont amateurs : gardées seulement si une grosse équipe joue.
+  const amateurQualifier = /(open|closed) qualifier/i.test(label) && !(t?.tier && t.tier <= 2);
+  m.featured = !!((t?.tier && t.tier <= 2) || (official && !amateurQualifier) || big.has(m.team1_key) || big.has(m.team2_key));
 }
 
 const stats = {
