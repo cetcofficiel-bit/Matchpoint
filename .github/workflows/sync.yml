@@ -11,6 +11,9 @@ on:
       budget:
         description: "Requêtes Liquipedia max pour ce passage"
         default: '60'
+      rosters:
+        description: "Lots de 20 effectifs à lire pour ce passage"
+        default: '3'
 
 concurrency:
   group: sync
@@ -32,3 +35,4 @@ jobs:
           PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
           LP_DISCOVER: ${{ inputs.discover || '0' }}
           LP_BUDGET: ${{ inputs.budget || '60' }}
+          LP_ROSTER_PARSES: ${{ inputs.rosters || '' }}

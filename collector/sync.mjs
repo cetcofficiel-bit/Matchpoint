@@ -11,6 +11,7 @@ import { loadPandascoreExtras, enrich, normName } from './pandascore.mjs';
 import { fetchPages, categoryMembers, parseTournament, parseTeam, parsePlayer, requestsMade } from './entities.mjs';
 import { keyOf } from './wikitext.mjs';
 import { fetchYear, markParse } from './palmares.mjs';
+import { fetchRosters } from './rosters.mjs';
 
 const MP_SYNC_TOKEN = process.env.MP_SYNC_TOKEN;
 const PANDASCORE_TOKEN = process.env.PANDASCORE_TOKEN;
@@ -79,7 +80,7 @@ const stats = {
 const now = Date.now();
 const [tState, teamState, playerState, partState] = await Promise.all([
   selectAll('mp_tournaments?select=page,fetched_at,end_date,start_date,tier'),
-  selectAll('mp_teams?select=key,fetched_at'),
+  selectAll('mp_teams?select=key,page,fetched_at,roster_at,roster'),
   selectAll('mp_players?select=key,fetched_at'),
   selectAll('mp_participations?select=team_key,team_page,players,tournament_page'),
 ]);
@@ -152,9 +153,25 @@ teamQueue.sort((a, b) => soon.has(b[0]) - soon.has(a[0]) || (recency.get(b[0]) |
 
 // Joueurs : ceux des effectifs connus, relus tous les 7 jours.
 const playerPages = new Map();
-for (const p of partState) for (const pl of p.players || []) if (pl.key && pl.page) playerPages.set(pl.key, pl.page);
+for (const t of teamState) for (const pl of t.roster || []) if (pl.key && pl.page) playerPages.set(pl.key, pl.page);
+for (const p of partState) for (const pl of p.players || []) if (pl.key && pl.page && !playerPages.has(pl.key)) playerPages.set(pl.key, pl.page);
 const playerQueue = [...playerPages].filter(([k]) => !playerFetched.has(k) || now - playerFetched.get(k) > 7 * DAY);
 playerQueue.sort((a, b) => (playerRecency.get(b[0]) || '').localeCompare(playerRecency.get(a[0]) || ''));
+
+// ---------- 2 bis. Effectifs actuels (20 équipes par requête, relus tous les 2 jours) ----------
+const rosterQueue = teamState
+  .filter((t) => t.page && (!t.roster_at || now - Date.parse(t.roster_at) > 2 * DAY))
+  .sort((a, b) => soon.has(b.key) - soon.has(a.key) || (recency.get(b.key) || '').localeCompare(recency.get(a.key) || ''));
+const rosterParses = Number(process.env.LP_ROSTER_PARSES || (discover ? 5 : 3));
+const rosters = [];
+for (let i = 0; i < rosterParses && i * 20 < rosterQueue.length; i++) {
+  try {
+    rosters.push(...(await fetchRosters(rosterQueue.slice(i * 20, i * 20 + 20))));
+  } catch (e) {
+    console.warn(`Effectifs illisibles : ${e.message}`);
+    break;
+  }
+}
 
 // ---------- 3. Lecture par lots de 50 ----------
 const logoByName = extras?.logos;
@@ -226,7 +243,9 @@ for (const kind of ['tournaments', 'participations', 'placements', 'teams', 'pla
     await rpc('mp_ingest_entities', { p_kind: kind, p_rows: out[kind].slice(i, i + 500) });
   }
 }
+if (rosters.length) await rpc('mp_ingest_rosters', { p_rows: rosters });
 stats.fiches = {
+  effectifs: rosters.length, effectifs_vides: rosters.filter((r) => !r.roster.length).length,
   requetes: requestsMade,
   competitions: out.tournaments.length, participations: out.participations.length, palmares: placements.length,
   equipes: out.teams.length, joueurs: out.players.length,

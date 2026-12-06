@@ -508,17 +508,23 @@
     const sideLogo = matches.find((m) => (m.team1_key === key ? m.team1_logo : m.team2_logo));
     const logoSrc = team?.logo || (sideLogo ? (sideLogo.team1_key === key ? sideLogo.team1_logo : sideLogo.team2_logo) : null);
 
+    // Effectif actuel (liste des joueurs actifs) ; sinon celui de la dernière compétition
+    const current = (team?.roster || []).length ? team.roster : null;
+    const fallback = !current && withRoster ? withRoster.players.filter((pl) => !pl.sub) : null;
+    const roster = current || fallback || [];
     let rosterHtml = '';
-    if (withRoster) {
-      const keys = withRoster.players.map((p) => p.key).filter(Boolean);
-      const pm = new Map((keys.length ? await api(`mp_players?select=key,handle,real_name,country,role&key=${q(inList(keys))}`) : []).map((p) => [p.key, p]));
+    if (roster.length) {
+      const keys = roster.map((p) => p.key).filter(Boolean);
+      const pm = new Map((keys.length ? await api(`mp_players?select=key,handle,country,role&key=${q(inList(keys))}`) : []).map((p) => [p.key, p]));
       rosterHtml = `
         <section>
-          ${title('users', 'Effectif')}
-          <ul class="player-cards">${withRoster.players.filter((pl) => !pl.sub).map((pl) => {
+          ${title('users', current ? 'Effectif actuel' : 'Effectif', current ? '' : ` <span class="muted small">(dernière compétition : ${esc(withRoster.t.short_name || withRoster.t.name)})</span>`)}
+          <ul class="player-cards">${roster.map((pl) => {
             const p = pm.get(pl.key);
+            const country = pl.country || p?.country;
+            const role = pl.role || p?.role;
             return `<li><a href="#/joueur/${q(pl.key)}"><strong>${esc(p?.handle || pl.id)}</strong>
-              <span class="muted">${[p?.country ? place(p.country) : '', esc(roleFr(p?.role))].filter(Boolean).join(' • ')}</span></a></li>`;
+              <span class="muted">${[country ? place(country) : '', esc(roleFr(role))].filter(Boolean).join(' • ')}</span></a></li>`;
           }).join('')}</ul>
         </section>`;
     }
@@ -588,13 +594,15 @@
   }
 
   async function playerView(key) {
-    const [[p], parts] = await Promise.all([
+    const [[p], parts, teamsNow] = await Promise.all([
       api(`mp_players?key=eq.${q(key)}`),
       api(`mp_participations?players=cs.${q(JSON.stringify([{ key }]))}&select=*,t:mp_tournaments(page,name,tier,tier_label,start_date,end_date)`),
+      api(`mp_teams?select=key,name&roster=cs.${q(JSON.stringify([{ key }]))}&limit=1`),
     ]);
     const sorted = parts.filter((x) => x.t).sort((a, b) => (b.t.start_date || '').localeCompare(a.t.start_date || ''));
-    const current = sorted[0];
-    const handle = p?.handle || current?.players.find((x) => x.key === key)?.id || key;
+    // Équipe actuelle : celle dont l'effectif actif contient le joueur, sinon sa dernière compétition
+    const current = teamsNow[0] ? { team_key: teamsNow[0].key, team_name: teamsNow[0].name } : sorted[0];
+    const handle = p?.handle || sorted[0]?.players.find((x) => x.key === key)?.id || key;
     document.title = `${handle} · Matchpoint`;
     const podiums = sorted.filter((x) => x.place_min && x.place_min <= 2 && x.t.tier && x.t.tier <= 3);
     const teamMatches = current

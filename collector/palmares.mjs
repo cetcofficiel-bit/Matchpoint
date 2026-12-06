@@ -10,7 +10,7 @@ const USER_AGENT = 'Matchpoint/1.0 (site de fans non commercial; https://github.
 let lastParse = 0;
 export const markParse = () => { lastParse = Date.now(); };
 
-async function parse(wikitext) {
+export async function parse(wikitext) {
   const wait = lastParse + 31_000 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastParse = Date.now();
