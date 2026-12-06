@@ -198,6 +198,8 @@
     const heroPool = live.length ? live : upcoming.slice(0, 1);
     const heroSorted = [...heroPool].sort((a, b) => (resolveT(a.tournament_page)?.tier || 9) - (resolveT(b.tournament_page)?.tier || 9)).slice(0, 3);
     const heroTitle = live.length ? (live.length > 1 ? `${live.length} matchs en direct` : 'Match en direct') : 'Prochain match';
+    const known = upcoming.filter((m) => m.team1 || m.team2);
+    upcoming.splice(0, upcoming.length, ...known);
     const nextDay = upcoming.filter((m) => m.starts_at && dayKey(new Date(m.starts_at)) === dayKey(new Date(upcoming[0]?.starts_at || Date.now())));
 
     view.innerHTML = `
@@ -224,7 +226,7 @@
   }
 
   // ---------------------------------------------------------------- Matchs
-  const matchState = { tab: 'a-venir', tier: '', region: '', team: '' };
+  const matchState = { tab: 'a-venir', tier: '', region: '', team: '', tbd: true };
   async function matchesView(tab) {
     matchState.tab = tab || 'a-venir';
     const since = new Date(Date.now() - 6 * 3600e3).toISOString();
@@ -255,25 +257,27 @@
         <label class="field"><span class="sr">Région</span>
           <select id="f-region"><option value="">Toutes les régions</option>${regions.map((r) => `<option>${esc(r)}</option>`).join('')}</select></label>
         <label class="field grow"><span class="sr">Équipe</span><input type="search" id="f-team" placeholder="Chercher une équipe" autocomplete="off"></label>
+        <label class="toggle"><input type="checkbox" id="f-tbd"><span>Masquer les matchs sans équipes connues</span></label>
       </form>
       <div id="match-list"></div>`;
 
-    const fTier = $('f-tier'), fRegion = $('f-region'), fTeam = $('f-team');
-    fTier.value = matchState.tier; fRegion.value = matchState.region; fTeam.value = matchState.team;
+    const fTier = $('f-tier'), fRegion = $('f-region'), fTeam = $('f-team'), fTbd = $('f-tbd');
+    fTier.value = matchState.tier; fRegion.value = matchState.region; fTeam.value = matchState.team; fTbd.checked = matchState.tbd;
     const draw = () => {
-      Object.assign(matchState, { tier: fTier.value, region: fRegion.value, team: fTeam.value });
+      Object.assign(matchState, { tier: fTier.value, region: fRegion.value, team: fTeam.value, tbd: fTbd.checked });
       const qTeam = fTeam.value.trim().toLowerCase();
       const filtered = rows.filter((m) => {
         const t = resolveT(m.tournament_page);
         if (fTier.value && !(t?.tier && t.tier <= Number(fTier.value))) return false;
         if (fRegion.value && t?.region !== fRegion.value) return false;
+        if (fTbd.checked && !m.team1 && !m.team2) return false;
         if (qTeam && ![m.team1, m.team2, m.team1_acronym, m.team2_acronym].some((x) => x && x.toLowerCase().includes(qTeam))) return false;
         return true;
       });
       $('match-list').innerHTML = groupedMatches(filtered, resolveT)
         || `<p class="empty">${rows.length ? 'Aucun match ne correspond à ces filtres.' : matchState.tab === 'live' ? 'Aucun match en direct pour le moment.' : 'Aucun match pour le moment.'}</p>`;
     };
-    [fTier, fRegion].forEach((el) => el.addEventListener('change', draw));
+    [fTier, fRegion, fTbd].forEach((el) => el.addEventListener('change', draw));
     fTeam.addEventListener('input', draw);
     draw();
   }

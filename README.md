@@ -9,6 +9,9 @@ Liquipedia (API wiki) + PandaScore (logos, streams)  →  collecteur GitHub Acti
 ```
 
 - `collector/liquipedia.mjs` : lit tous les matchs (à venir, en cours, terminés récemment, toutes compétitions) en **une seule** requête à l'API wiki de Liquipedia, sans clé. On respecte leurs règles : User-Agent qui identifie le projet, gzip, une requête par heure (la limite est d'une toutes les 30 s).
+- `collector/entities.mjs` + `collector/wikitext.mjs` : fiches compétitions (infos, équipes, effectifs), équipes (infobox, histoire) et joueurs (infobox, biographie), lues par lots de 50 pages (une requête toutes les 2,1 s, 60 requêtes max par passage).
+- `collector/palmares.mjs` : vainqueurs et finalistes des compétitions Tier S/A/B, année par année.
+- `collector/probe.mjs` : outil de développement (structure des pages Liquipedia), lancé à la main depuis Actions.
 - `collector/pandascore.mjs` : optionnel, ajoute logos d'équipes et liens de stream.
 - `collector/sync.mjs` : assemble le tout et l'envoie à Supabase via `mp_ingest`, protégée par un jeton.
 - `.github/workflows/sync.yml` : lance le collecteur une fois par heure (et à la demande depuis l'onglet Actions).
@@ -21,6 +24,10 @@ Les tables sont préfixées `mp_` pour ne pas se mélanger avec l'appli d'équip
 | Objet | Rôle |
 |---|---|
 | `mp_matches` | un match par ligne, lecture publique |
+| `mp_tournaments` | compétitions : niveau, région, dates, cashprize, présentation |
+| `mp_teams`, `mp_players` | fiches équipes et joueurs |
+| `mp_participations` | équipe × compétition : effectif, staff, résultat (1er / 2e) |
+| `mp_team_stats` | vue : bilan, % victoires, maps, forme |
 | `mp_sync_runs` | historique des synchros (7 jours), privé |
 | `mp_secrets` | jeton du collecteur, privé |
 | `mp_ingest()` | seule porte d'écriture, exige le jeton |
